@@ -358,13 +358,18 @@ impl AzureSpeech {
     pub(super) fn save(&self, request: Request) -> Result<(), String> {
         let mut recordings = Vec::with_capacity(request.missing.len());
         let mut keep_temp_folder = false;
+        let mut incomplete = false;
         for (index, line) in request.missing.iter().enumerate() {
             let staged_audio = request.folder.0.join(format!("{index}.wav"));
             let staged_json = staged_audio.with_extension("json");
-            let timing = Timing::load_online(&staged_json, &line.text)
-                .map_err(|_| "Azure did not return usable speech for this page. Try Replay.")?;
+            // Keep every usable sentence, so a retry only requests the ones that failed.
+            let Ok(timing) = Timing::load_online(&staged_json, &line.text) else {
+                incomplete = true;
+                continue;
+            };
             if !is_valid_wav_file(&staged_audio) {
-                return Err("Azure did not return usable speech for this page. Try Replay.".into());
+                incomplete = true;
+                continue;
             }
             let final_audio = if let Some(root) = &self.persistent_cache_dir {
                 persist_clip_to_disk(root, line, &staged_audio, &staged_json).unwrap_or_else(|_| {
@@ -390,6 +395,9 @@ impl AzureSpeech {
         cache.recordings.extend(recordings);
         if keep_temp_folder {
             cache.folders.push(request.folder);
+        }
+        if incomplete {
+            return Err("Azure did not return usable speech for this page. Try Replay.".into());
         }
         Ok(())
     }
@@ -769,10 +777,12 @@ impl Cast {
     pub(super) fn set_specs(&mut self, specs: Vec<ActorSpec>) {
         self.specs = specs;
         self.guests.clear();
-    }
-
-    pub(super) fn recast_guests(&mut self) {
-        self.guests.clear();
+        // Cast in story order, not order of appearance: a guest must sound the same in every
+        // session, because the voice, pitch and rate are part of the TTS cache key.
+        let labels: Vec<_> = self.specs.iter().map(|spec| spec.label.clone()).collect();
+        for label in labels {
+            self.style(&label);
+        }
     }
 
     pub(super) fn utterance(&mut self, phrase: &Phrase) -> Utterance {
@@ -801,6 +811,7 @@ impl Cast {
                 rate: 0,
             };
         }
+        let speaker = spec.map_or(speaker, |spec| spec.label.as_str());
         if let Some(style) = self.guests.get(speaker) {
             return *style;
         }
@@ -808,7 +819,7 @@ impl Cast {
             || vec![Voice::Sofie, Voice::Mattias, Voice::Hillevi],
             |spec| spec.voices.clone(),
         );
-        // Pick randomly among the least-used guest voices, deprioritizing any voice
+        // Pick the first of the least-used guest voices, deprioritizing any voice
         // that already carries multiple lead roles.
         let rank = |voice: Voice| {
             let guest_count = self
@@ -826,32 +837,16 @@ impl Cast {
                 lead_count > 1 || (self.specs.is_empty() && voice == Voice::Mattias),
             )
         };
-        let best = voices.iter().copied().map(rank).min().unwrap();
-        let candidates: Vec<_> = voices
-            .iter()
-            .copied()
-            .filter(|voice| rank(*voice) == best)
-            .collect();
-        let voice = candidates[random_index(candidates.len())];
+        let voice = voices.iter().copied().min_by_key(|v| rank(*v)).unwrap();
         let presets = [(-5, -7), (4, 4), (-3, 3), (6, -5), (2, -10), (-6, 5)];
         let presets = presets.map(|(pitch, rate)| Style { voice, pitch, rate });
-        let available: Vec<_> = presets
+        let style = presets
             .into_iter()
-            .filter(|style| !self.guests.values().any(|other| other == style))
-            .collect();
-        let available = if available.is_empty() {
-            &presets[..]
-        } else {
-            &available
-        };
-        let style = available[random_index(available.len())];
+            .find(|style| !self.guests.values().any(|other| other == style))
+            .unwrap_or(presets[self.guests.len() % presets.len()]);
         self.guests.insert(speaker.to_owned(), style);
         style
     }
-}
-
-fn random_index(upper: usize) -> usize {
-    glib::random_int_range(0, upper as i32) as usize
 }
 
 #[cfg(test)]
@@ -861,7 +856,7 @@ mod tests {
     #[test]
     fn the_main_cast_is_fixed_and_guest_sofie_has_her_own_delivery() {
         let mut cast = Cast::default();
-        cast.set_specs(vec![
+        let specs = vec![
             ActorSpec {
                 id: "narrator".into(),
                 label: "Narrator".into(),
@@ -892,7 +887,8 @@ mod tests {
                 lead: false,
                 voices: vec![Voice::Hillevi, Voice::Sofie, Voice::Mattias],
             },
-        ]);
+        ];
+        cast.set_specs(specs.clone());
         let protagonist = cast.style("Protagonist");
         let companion = cast.style("Companion");
         assert_eq!(protagonist, cast.style("Narrator"));
@@ -915,6 +911,13 @@ mod tests {
         assert_ne!(sofie.pitch, companion.pitch);
         assert_ne!(sofie.rate, companion.rate);
         assert_eq!(second_guest, cast.style("Guest Two"));
+        assert_eq!(second_guest, cast.style("guest_two"));
+
+        // A later session must reuse cached guest audio whichever guest speaks first.
+        let mut later = Cast::default();
+        later.set_specs(specs);
+        assert_eq!(second_guest, later.style("Guest Two"));
+        assert_eq!(first_guest, later.style("Guest One"));
     }
 
     #[test]

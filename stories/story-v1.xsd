@@ -13,13 +13,7 @@
 
   <xs:simpleType name="SceneType">
     <xs:restriction base="xs:string">
-      <xs:enumeration value="home"/>
-      <xs:enumeration value="woods"/>
-      <xs:enumeration value="shop"/>
-      <xs:enumeration value="road"/>
-      <xs:enumeration value="ikea"/>
-      <xs:enumeration value="train"/>
-      <xs:enumeration value="city"/>
+      <xs:pattern value="[a-z0-9_\-]+"/>
     </xs:restriction>
   </xs:simpleType>
 

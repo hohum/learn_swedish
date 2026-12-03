@@ -86,7 +86,7 @@ At least one `<actor>` MUST be defined, and all `id` values MUST be unique.
 | --- | --- | --- |
 | `id` | Yes | Unique identifier referenced by `actor="..."` on lines, titles, questions, choices, and replies. |
 | `label` | Yes | Display label shown before spoken lines in the transcript (e.g. `"Din fru"`, `"Du"`, `"Berättaren"`). |
-| `role` | Optional | `"lead"` or `"guest"` (default `"guest"`). `"lead"` roles always speak at natural prosody (`pitch="0%"`, `rate="0%"`) using the first voice in `voices`. `"guest"` roles are dynamically cast per outing from `voices` (preferring least-used voices) with a consistent subtle pitch/rate preset so multiple characters remain audibly distinct. |
+| `role` | Optional | `"lead"` or `"guest"` (default `"guest"`). `"lead"` roles always speak at natural prosody (`pitch="0%"`, `rate="0%"`) using the first voice in `voices`. `"guest"` roles are cast in `<cast>` order from `voices` (preferring least-used voices), identically in every session so cached audio is reused, with a consistent subtle pitch/rate preset so multiple characters remain audibly distinct. |
 | `voices` | Yes | Comma-separated list of one or more supported Swedish neural voice short names (`mattias`, `sofie`, `hillevi`) or full Azure voice names (`sv-SE-MattiasNeural`, `sv-SE-SofieNeural`, `sv-SE-HilleviNeural`). |
 
 ---
@@ -128,19 +128,29 @@ If `<ending>` is omitted, the reader uses `"Slut · The End"` and displays a def
 
 ---
 
-## 7. Scenes (`scene` Attribute)
+## 7. Scene Images (`scene` Attribute)
 
-Each `<page>` and encounter `<stop>` specifies one of the built-in vector scene illustrations via `scene="..."`:
+Each `<page>` and encounter `<stop>` names its illustration via `scene="..."`. Images are ordinary files kept beside the story, in a folder with the same name as the XML file:
 
-| Value | Illustration |
-| --- | --- |
-| `home` | Red Swedish house with yellow door and garden |
-| `woods` | Pine forest and lake |
-| `shop` | Supermarket storefront (`Willys` style) |
-| `road` | Roadway with car and lane markings |
-| `ikea` | Blue-and-yellow furniture store |
-| `train` | Railway track and passenger train |
-| `city` | City street / café |
+```text
+stories/
+├── en-lagom-aventyrlig-lordag.xml
+├── en-lagom-aventyrlig-lordag/
+│   ├── home.png        ← scene="home"
+│   ├── woods.png       ← scene="woods"
+│   └── …
+├── fika.xml
+└── fika/
+    └── city.png        ← scene="city"
+```
+
+- Scene names are chosen by the author and may contain only lowercase `a`–`z`, digits, `-` and `_`. Several pages can share one scene.
+- The file name is the scene name plus `.png`, `.jpg` or `.jpeg` (tried in that order).
+- A single page or encounter can have its own picture, named after its `id` (for example `cafe-order.jpg`). It is used instead of the scene's picture. This needs an `id` made of the same characters as scene names.
+- Pictures in a `local/` subfolder (for example `fika/local/cafe-order.jpg`) are preferred to all others. That folder is ignored by git and left out of releases, so use it for private pictures.
+- Images are scaled to fit a space 240 pixels high without cropping or distortion, and clicking one enlarges it to the whole window. A 16:9 shape fits best; the bundled ones are 1760×600.
+- Images are optional. If a scene has no image file, the page is shown without an illustration.
+- When renaming or moving a story, rename or move its image folder with it.
 
 ---
 
@@ -207,7 +217,7 @@ Each `<page>` and encounter `<stop>` specifies one of the built-in vector scene 
 
 - `<pool id="...">` *(optional wrapper inside `<pages>`)*: Groups one or more alternative `<page>` elements under a shared logical `id` (for example, randomized leaving-home or returning-home scenarios). On each playthrough, one `<page>` not shown in the immediately preceding run is selected, its choices are rotated randomly, and any `start`, `outing-hub`, `<choice next="...">`, or `<stop>` targeting the `<pool id>` resolves to the chosen `<page>`.
 - `id` *(required)*: Unique identifier across all `<page>`, `<pool>`, and `<encounter>` elements. Reserved value `"done"` MUST NOT be used.
-- `scene` *(required)*: One of `home`, `woods`, `shop`, `road`, `ikea`, `train`, `city`.
+- `scene` *(required)*: Name of the page's image in the story's image folder (see section 7).
 - `<title>` *(required)*: Page heading (spoken first when reading the page aloud; `actor` defaults to `cast/@narrator`).
 - `<setup>` *(optional)*: Zero or more `<line actor="...">` elements setting the scene before the question.
 - `<question>` *(required)*: The prompt asking the player how to respond (`actor` defaults to `cast/@responder`).
@@ -314,7 +324,7 @@ When loading any XML file, the story engine validates all of the following befor
 
 ## 11. Complete Minimal Example
 
-Save the following as `fika.xml` and open it via **Open story…** (or `learn-swedish fika.xml`):
+Save the following as `fika.xml` (optionally with an image at `fika/city.png`) and open it via **Open story…** (or `learn-swedish fika.xml`):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>

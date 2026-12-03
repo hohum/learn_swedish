@@ -6,6 +6,10 @@ cd "$(dirname "$0")/.."
 root=$PWD
 version=$(sed -nE 's/^version = "([^"]+)"$/\1/p' Cargo.toml)
 name="learn-swedish-$version-windows-x64"
+# Keyboard voices, from the v0.2.0 GitHub release.
+speech="$root/dist/learn-swedish-speech-0.2.0.tar.gz"
+speech_sha256=d431ecfa0ee9a9faa6b7c8cb7ae520ed1354f16c799eb6f3ce1304b10bfdbb8b
+[[ -f $speech ]] || { echo "Download $speech first (see README)" >&2; exit 1; }
 cargo build --locked --release --target-dir target/windows-ucrt64
 
 work=$(mktemp -d)
@@ -92,9 +96,17 @@ for crate in "$work"/crates/*; do
     done < <(find "$crate" -maxdepth 1 -type f \
         \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'copyright*' \))
 done
-cp README.md LICENSE scripts/install_windows_speech.ps1 "$bundle/"
+cp README.md LICENSE "$bundle/"
+
+# Windows tar replaces characters that Windows file names cannot contain; the app expects that.
+echo "$speech_sha256 *$speech" | sha256sum -c -
+mkdir "$work/speech"
+"$system32/tar.exe" -xzf "$(cygpath -w "$speech")" -C "$(cygpath -w "$work/speech")" speech/azure-release-v0.2.0
+mkdir "$bundle/speech"
+mv "$work/speech/speech/azure-release-v0.2.0" "$bundle/speech/azure-sv-SE-SofieNeural"
 mkdir -p "$bundle/stories" "$bundle/docs"
-cp stories/*.xml stories/*.xsd "$bundle/stories/"
+cp -R stories/. "$bundle/stories/"
+rm -rf -- "$bundle"/stories/*/local # private pictures
 cp docs/story-xml-spec.md "$bundle/docs/"
 
 (cd "$work" && zip -q -r "$name.zip" "$name")

@@ -1,4 +1,4 @@
-"""Build Ubuntu 26.04 amd64 downloads without credentials, models or generated speech."""
+"""Build the Ubuntu 26.04 amd64 package, without credentials or voice models."""
 
 import hashlib
 import platform
@@ -10,10 +10,15 @@ import tomllib
 from pathlib import Path
 
 
-def root_owner(info: tarfile.TarInfo) -> tarfile.TarInfo:
-    info.uid = info.gid = 0
-    info.uname = info.gname = "root"
-    return info
+# Keyboard voices, from the v0.2.0 GitHub release.
+SPEECH = "learn-swedish-speech-0.2.0.tar.gz"
+SPEECH_SHA256 = "d431ecfa0ee9a9faa6b7c8cb7ae520ed1354f16c799eb6f3ce1304b10bfdbb8b"
+SPEECH_FOLDER = "speech/azure-release-v0.2.0/"
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def main() -> None:
@@ -23,43 +28,30 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     with (root / "Cargo.toml").open("rb") as manifest:
         version = tomllib.load(manifest)["package"]["version"]
+    speech = root / "dist" / SPEECH
+    if not speech.is_file() or sha256(speech) != SPEECH_SHA256:
+        raise RuntimeError(f"Download the published {SPEECH} to dist first (see README)")
     subprocess.run(["cargo", "build", "--locked", "--release"], cwd=root, check=True)
     output = root / "dist"
     output.mkdir(exist_ok=True)
     deb = output / f"learn-swedish_{version}_ubuntu26.04_amd64.deb"
-    archive = output / f"learn-swedish-{version}-ubuntu26.04-x86_64.tar.gz"
     with tempfile.TemporaryDirectory(prefix="learn-swedish-release-") as temporary:
         staging = Path(temporary)
-        bundle = staging / f"learn-swedish-{version}-ubuntu26.04-x86_64"
-        bundle.mkdir()
-        binary = bundle / "learn-swedish"
-        shutil.copyfile(root / "target/release/learn-swedish", binary)
-        binary.chmod(0o755)
-        for filename in ["README.md", "LICENSE"]:
-            shutil.copyfile(root / filename, bundle / filename)
+        binary = root / "target/release/learn-swedish"
         story_files = sorted(
-            path.name
-            for path in (root / "stories").iterdir()
-            if path.is_file() and path.suffix in {".xml", ".xsd"}
+            path.relative_to(root / "stories")
+            for path in (root / "stories").rglob("*")
+            if path.is_file() and path.suffix in {".xml", ".xsd", ".png", ".jpg", ".jpeg"}
+            and path.parent.name != "local"  # private pictures
         )
-        for folder, files in [
-            ("scripts", ["requirements-azure.txt"]),
-            ("stories", story_files),
-            ("docs", ["story-xml-spec.md"]),
-        ]:
-            (bundle / folder).mkdir()
-            for filename in files:
-                shutil.copyfile(root / folder / filename, bundle / folder / filename)
-        with tarfile.open(archive, "w:gz") as tar:
-            tar.add(bundle, arcname=bundle.name, filter=root_owner)
-
         package = staging / "debian"
         for directory in [
             "DEBIAN", "usr/bin", "usr/share/applications",
             "usr/share/doc/learn-swedish", "usr/share/learn-swedish/stories",
         ]:
             (package / directory).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(binary, package / "usr/bin/learn-swedish")
+        shutil.copyfile(binary, package / "usr/bin/learn-swedish")
+        (package / "usr/bin/learn-swedish").chmod(0o755)
         shutil.copyfile(
             root / "packaging/io.github.hohum.LearnSwedish.desktop",
             package / "usr/share/applications/io.github.hohum.LearnSwedish.desktop",
@@ -75,13 +67,17 @@ def main() -> None:
             package / "usr/share/learn-swedish/requirements-azure.txt",
         )
         for story_file in story_files:
-            shutil.copyfile(
-                root / "stories" / story_file,
-                package / "usr/share/learn-swedish/stories" / story_file,
-            )
-        installed_bytes = binary.stat().st_size + sum(
-            (root / "stories" / f).stat().st_size for f in story_files
-        )
+            target = package / "usr/share/learn-swedish/stories" / story_file
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(root / "stories" / story_file, target)
+        voices = package / "usr/share/learn-swedish/speech/azure-sv-SE-SofieNeural"
+        voices.mkdir(parents=True)
+        with tarfile.open(speech) as tar:
+            for member in tar:
+                if member.isfile() and member.name.startswith(SPEECH_FOLDER):
+                    with tar.extractfile(member) as source, (voices / Path(member.name).name).open("wb") as target:
+                        shutil.copyfileobj(source, target)
+        installed_bytes = sum(path.stat().st_size for path in package.rglob("*") if path.is_file())
         (package / "DEBIAN/control").write_text(
             f"Package: learn-swedish\n"
             f"Version: {version}\n"
@@ -97,17 +93,16 @@ def main() -> None:
             "Homepage: https://github.com/hohum/learn_swedish\n"
             "Description: Swedish keyboard and pronunciation practice\n"
             " Native GNOME keyboard practice with bilingual follow-along text.\n"
-            " Speech recordings are prepared separately and played offline.\n",
+            " Includes an illustrated story adventure and offline keyboard voices.\n",
             encoding="utf-8",
         )
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(package), str(deb)], check=True)
-    checksums = []
-    for path in [deb, archive]:
-        with path.open("rb") as artifact:
-            digest = hashlib.file_digest(artifact, "sha256").hexdigest()
-        checksums.append(f"{digest}  {path.name}\n")
-        print(f"Built {path}")
-    (output / "SHA256SUMS").write_text("".join(checksums), encoding="ascii")
+    print(f"Built {deb}")
+    # The Windows ZIP is built separately; include it when it is already there.
+    downloads = [deb, output / f"learn-swedish-{version}-windows-x64.zip"]
+    (output / "SHA256SUMS").write_text(
+        "".join(f"{sha256(path)}  {path.name}\n" for path in downloads if path.is_file()), encoding="ascii"
+    )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 use crate::speech::Speech;
 use adw::{gio, glib, gtk, prelude::*};
-use learn_swedish::adventure::{Book, Scene};
+use learn_swedish::adventure::{Book, Page, page_image};
 use learn_swedish::lesson::Phrase;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -15,12 +15,11 @@ struct Reader {
     pages_menu: gtk::MenuButton,
     next_page: gtk::Button,
     #[cfg(test)]
-    header_spinner: gtk::Spinner,
-    #[cfg(test)]
     loading_spinner: gtk::Spinner,
     title: gtk::Label,
-    illustration: gtk::DrawingArea,
-    scene: Rc<Cell<Scene>>,
+    illustration: gtk::Overlay,
+    picture: gtk::Picture,
+    enlarged: gtk::Picture,
     transcript: gtk::Label,
     text_scroll: gtk::ScrolledWindow,
     choice_scroll: gtk::ScrolledWindow,
@@ -178,6 +177,23 @@ impl Reader {
             });
     }
 
+    /// Show the story's own image for a page, or give the space to the text if it has none.
+    fn show_image(&self, page: Option<&Page>) {
+        let image = page
+            .and_then(|page| page_image(self.story_path.borrow().as_ref()?, &page.id, &page.scene));
+        let texture = image.and_then(|path| {
+            gtk::gdk::Texture::from_file(&gio::File::for_path(&path))
+                .inspect_err(|error| {
+                    eprintln!("Could not load story image {}: {error}", path.display());
+                })
+                .ok()
+        });
+        self.illustration.set_visible(texture.is_some());
+        self.picture.set_paintable(texture.as_ref());
+        self.enlarged.set_paintable(texture.as_ref());
+        self.enlarged.set_visible(false);
+    }
+
     fn show(self: &Rc<Self>) {
         self.render_view(true, true);
     }
@@ -194,8 +210,7 @@ impl Reader {
         let borrow = self.book.borrow();
         let Some(book) = borrow.as_ref() else {
             drop(borrow);
-            self.scene.set(Scene::Home);
-            self.illustration.queue_draw();
+            self.show_image(None);
             self.header_title.set_title("Story Reader");
             self.header_title
                 .set_subtitle("Choose a story from Stories");
@@ -211,8 +226,7 @@ impl Reader {
         };
         self.header_title.set_title(&book.story().title);
         self.header_title.set_subtitle(&book.story().subtitle);
-        self.scene.set(book.page().scene);
-        self.illustration.queue_draw();
+        self.show_image(Some(book.page()));
         let choice_count = book.page().choices.len();
         let selected_choice = book.selected;
         let selected_advances =
@@ -492,7 +506,9 @@ fn build_ui(
     let provider = gtk::CssProvider::new();
     provider.load_from_data(
         "button.speaking-choice { outline: 2px solid #e5a50a; background-color: alpha(#f6d32d, 0.18); }
-         button.selected-choice { outline: 2px solid #3584e4; background-color: alpha(#3584e4, 0.14); }",
+         button.selected-choice { outline: 2px solid #3584e4; background-color: alpha(#3584e4, 0.14); }
+         picture.enlarged-scene { background-color: black; }
+         spinner.azure-loading { padding: 16px; border-radius: 50%; background-color: alpha(@window_bg_color, 0.85); }",
     );
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
@@ -572,11 +588,6 @@ fn build_ui(
     azure.set_widget_name("azure-settings");
     azure.set_tooltip_text(Some("Set up live story audio"));
     header.pack_end(&azure);
-    let header_spinner = gtk::Spinner::new();
-    header_spinner.set_widget_name("azure-header-spinner");
-    header_spinner.set_tooltip_text(Some("Loading Swedish audio from Azure…"));
-    header_spinner.set_visible(false);
-    header.pack_end(&header_spinner);
     content.append(&header);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.set_margin_start(14);
@@ -591,13 +602,33 @@ fn build_ui(
     columns.set_homogeneous(true);
     columns.set_vexpand(true);
     let left = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    let scene = Rc::new(Cell::new(Scene::Home));
-    let illustration = gtk::DrawingArea::builder().content_height(135).build();
-    illustration.set_tooltip_text(Some("Original illustration of the current story location"));
-    illustration.set_draw_func({
-        let scene = scene.clone();
-        move |_, context, width, height| draw_scene(context, width, height, scene.get())
-    });
+    let picture = gtk::Picture::new();
+    // The overlay's fixed-height child sets the size, so large images cannot squeeze the text.
+    let picture_space = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    picture_space.set_height_request(240);
+    let illustration = gtk::Overlay::builder().child(&picture_space).build();
+    illustration.add_overlay(&picture);
+    illustration.set_tooltip_text(Some("Click to enlarge the picture"));
+    illustration.set_cursor_from_name(Some("zoom-in"));
+    let enlarged = gtk::Picture::new();
+    enlarged.add_css_class("enlarged-scene");
+    enlarged.set_tooltip_text(Some("Click or press Esc to close the picture"));
+    enlarged.set_cursor_from_name(Some("zoom-out"));
+    enlarged.set_visible(false);
+    let enlarge = gtk::GestureClick::new();
+    enlarge.connect_released(glib::clone!(
+        #[weak]
+        enlarged,
+        move |_, _, _, _| enlarged.set_visible(true)
+    ));
+    illustration.add_controller(enlarge);
+    let close_enlarged = gtk::GestureClick::new();
+    close_enlarged.connect_released(glib::clone!(
+        #[weak]
+        enlarged,
+        move |_, _, _, _| enlarged.set_visible(false)
+    ));
+    enlarged.add_controller(close_enlarged);
     left.append(&illustration);
     let transcript = gtk::Label::new(None);
     transcript.set_wrap(true);
@@ -666,11 +697,6 @@ fn build_ui(
     options.append(&replay);
     options.append(&restart);
     body.append(&options);
-    let status_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let loading_spinner = gtk::Spinner::new();
-    loading_spinner.set_widget_name("azure-loading-spinner");
-    loading_spinner.set_valign(gtk::Align::Center);
-    loading_spinner.set_visible(false);
     let status = gtk::Label::new(None);
     status.set_wrap(true);
     status.set_xalign(0.0);
@@ -680,24 +706,32 @@ fn build_ui(
     status.set_ellipsize(gtk::pango::EllipsizeMode::End);
     status.set_selectable(true);
     status.connect_label_notify(|label| label.set_tooltip_text(Some(&label.text())));
-    status_row.append(&loading_spinner);
-    status_row.append(&status);
-    body.append(&status_row);
+    body.append(&status);
     let outer = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&body)
         .vexpand(true)
         .build();
     content.append(&outer);
+    let loading_spinner = gtk::Spinner::new();
+    loading_spinner.set_widget_name("azure-loading-spinner");
+    loading_spinner.add_css_class("azure-loading");
+    loading_spinner.set_size_request(160, 160);
+    loading_spinner.set_halign(gtk::Align::Center);
+    loading_spinner.set_valign(gtk::Align::Center);
+    // Skip and the other controls underneath must stay clickable while loading.
+    loading_spinner.set_can_target(false);
+    let overlay = gtk::Overlay::builder().child(&content).build();
+    overlay.add_overlay(&enlarged);
+    overlay.add_overlay(&loading_spinner);
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Swedish adventure")
         .default_width(900)
         .default_height(600)
-        .content(&content)
+        .content(&overlay)
         .build();
-    speech.register_spinner(&header_spinner);
-    speech.register_spinner(&loading_spinner);
+    speech.set_spinner(&loading_spinner);
     let reader = Rc::new(Reader {
         book: RefCell::new(initial_book),
         story_path: RefCell::new(initial_path),
@@ -707,12 +741,11 @@ fn build_ui(
         pages_menu,
         next_page: next_page.clone(),
         #[cfg(test)]
-        header_spinner,
-        #[cfg(test)]
         loading_spinner,
         title,
         illustration,
-        scene,
+        picture,
+        enlarged,
         transcript,
         text_scroll,
         choice_scroll,
@@ -841,15 +874,26 @@ fn build_ui(
     playback_keys.connect_key_pressed(glib::clone!(
         #[weak]
         reader,
+        #[weak]
+        window,
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |_, key, _, modifiers| {
+            // Leave typing and list navigation inside open menus alone.
+            if gtk::prelude::GtkWindowExt::focus(&window)
+                .is_some_and(|focus| focus.ancestor(gtk::Popover::static_type()).is_some())
+            {
+                return glib::Propagation::Proceed;
+            }
             let shortcut_modifiers = modifiers
                 & (gtk::gdk::ModifierType::CONTROL_MASK
                     | gtk::gdk::ModifierType::ALT_MASK
                     | gtk::gdk::ModifierType::SUPER_MASK);
             let editing_text = reader.entry.is_sensitive() && !reader.entry.text().is_empty();
-            if key == gtk::gdk::Key::space && shortcut_modifiers.is_empty() {
+            if key == gtk::gdk::Key::Escape && reader.enlarged.is_visible() {
+                reader.enlarged.set_visible(false);
+                return glib::Propagation::Stop;
+            } else if key == gtk::gdk::Key::space && shortcut_modifiers.is_empty() {
                 if reader.speech.toggle_pause() {
                     return glib::Propagation::Stop;
                 }
@@ -857,6 +901,16 @@ fn build_ui(
                 if reader.repeat_sentence() {
                     return glib::Propagation::Stop;
                 }
+            } else if key == gtk::gdk::Key::Right && shortcut_modifiers.is_empty() && !editing_text
+            {
+                if reader.speech.next_sentence() {
+                    return glib::Propagation::Stop;
+                }
+            } else if matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::Down)
+                && shortcut_modifiers.is_empty()
+            {
+                reader.english.set_active(!reader.english.is_active());
+                return glib::Propagation::Stop;
             } else if key == gtk::gdk::Key::Right
                 && shortcut_modifiers == gtk::gdk::ModifierType::CONTROL_MASK
                 && !editing_text
@@ -915,7 +969,6 @@ fn build_ui(
                 if let Some(book) = borrow.as_mut() {
                     if book.finished {
                         book.new_outing(random_index);
-                        reader.speech.recast_guests();
                         Action::AdvancePage
                     } else {
                         let was_wrong = book
@@ -959,7 +1012,6 @@ fn build_ui(
                 }
             };
             if restarted {
-                reader.speech.recast_guests();
                 reader.show();
             }
         }
@@ -1023,12 +1075,12 @@ fn populate_pages_popover(
     let needle = query.trim().to_lowercase();
     let mut shown = 0usize;
     for entry in entries {
-        let scene_name = entry.scene.as_str();
+        let scene_name = &entry.scene;
         if !needle.is_empty()
             && !entry.title_sv.to_lowercase().contains(&needle)
             && !entry.title_en.to_lowercase().contains(&needle)
             && !entry.id.to_lowercase().contains(&needle)
-            && !scene_name.contains(&needle)
+            && !scene_name.contains(needle.as_str())
         {
             continue;
         }
@@ -1361,105 +1413,6 @@ fn show_azure_settings(reader: &Rc<Reader>, window: &adw::ApplicationWindow) {
     dialog.present();
 }
 
-fn draw_scene(cr: &gtk::cairo::Context, width: i32, height: i32, scene: Scene) {
-    cr.save().expect("Save illustration context");
-    cr.scale(f64::from(width) / 440.0, f64::from(height) / 150.0);
-    cr.set_source_rgb(0.77, 0.88, 0.93);
-    cr.paint().expect("Paint sky");
-    cr.set_source_rgb(0.95, 0.78, 0.30);
-    cr.arc(380.0, 27.0, 15.0, 0.0, std::f64::consts::TAU);
-    cr.fill().expect("Paint sun");
-    cr.set_source_rgb(0.42, 0.61, 0.43);
-    cr.rectangle(0.0, 104.0, 440.0, 46.0);
-    cr.fill().expect("Paint ground");
-    let rect = |x, y, w, h, color: (f64, f64, f64)| {
-        cr.set_source_rgb(color.0, color.1, color.2);
-        cr.rectangle(x, y, w, h);
-        cr.fill().expect("Paint scene detail");
-    };
-    match scene {
-        Scene::Home => {
-            rect(90.0, 60.0, 150.0, 68.0, (0.65, 0.23, 0.21));
-            cr.set_source_rgb(0.25, 0.27, 0.31);
-            cr.move_to(70.0, 63.0);
-            cr.line_to(165.0, 13.0);
-            cr.line_to(260.0, 63.0);
-            cr.close_path();
-            cr.fill().expect("Paint roof");
-            rect(145.0, 83.0, 30.0, 45.0, (0.92, 0.80, 0.49));
-            rect(106.0, 77.0, 24.0, 24.0, (0.85, 0.94, 0.96));
-            rect(197.0, 77.0, 24.0, 24.0, (0.85, 0.94, 0.96));
-        }
-
-        Scene::Woods => {
-            rect(0.0, 112.0, 440.0, 17.0, (0.48, 0.72, 0.81));
-            for x in [45.0, 100.0, 175.0, 280.0, 340.0] {
-                rect(x - 4.0, 65.0, 8.0, 65.0, (0.42, 0.29, 0.17));
-                cr.set_source_rgb(0.15, 0.38, 0.28);
-                cr.move_to(x, 13.0);
-                cr.line_to(x - 30.0, 95.0);
-                cr.line_to(x + 30.0, 95.0);
-                cr.close_path();
-                cr.fill().expect("Paint pine");
-            }
-        }
-        Scene::Shop | Scene::Ikea | Scene::City => {
-            let color = if scene == Scene::Shop {
-                (0.67, 0.21, 0.25)
-            } else if scene == Scene::Ikea {
-                (0.18, 0.35, 0.56)
-            } else {
-                (0.73, 0.55, 0.37)
-            };
-            rect(55.0, 36.0, 260.0, 90.0, color);
-            rect(67.0, 48.0, 235.0, 15.0, (0.95, 0.86, 0.57));
-            for x in [75.0, 130.0, 245.0] {
-                rect(x, 77.0, 40.0, 40.0, (0.79, 0.90, 0.92));
-            }
-            rect(191.0, 75.0, 35.0, 51.0, (0.25, 0.32, 0.38));
-            if scene == Scene::City {
-                rect(20.0, 100.0, 20.0, 30.0, (0.47, 0.32, 0.25));
-            }
-        }
-        Scene::Road => {
-            rect(0.0, 100.0, 440.0, 50.0, (0.31, 0.35, 0.38));
-            for x in [0.0, 90.0, 180.0, 270.0, 360.0] {
-                rect(x, 130.0, 45.0, 4.0, (0.96, 0.91, 0.71));
-            }
-            rect(110.0, 82.0, 130.0, 35.0, (0.65, 0.25, 0.22));
-            rect(135.0, 60.0, 70.0, 25.0, (0.65, 0.25, 0.22));
-            rect(143.0, 65.0, 52.0, 17.0, (0.79, 0.91, 0.94));
-            for x in [135.0, 218.0] {
-                cr.set_source_rgb(0.16, 0.19, 0.22);
-                cr.arc(x, 116.0, 13.0, 0.0, std::f64::consts::TAU);
-                cr.fill().expect("Paint wheel");
-            }
-        }
-        Scene::Train => {
-            rect(0.0, 127.0, 440.0, 5.0, (0.28, 0.31, 0.32));
-            rect(40.0, 49.0, 300.0, 67.0, (0.86, 0.89, 0.88));
-            rect(40.0, 99.0, 300.0, 11.0, (0.35, 0.49, 0.55));
-            for x in [58.0, 112.0, 166.0, 220.0, 274.0] {
-                rect(x, 62.0, 37.0, 27.0, (0.22, 0.36, 0.44));
-            }
-            for x in [82.0, 150.0, 245.0, 308.0] {
-                cr.set_source_rgb(0.21, 0.26, 0.29);
-                cr.arc(x, 119.0, 9.0, 0.0, std::f64::consts::TAU);
-                cr.fill().expect("Paint train wheel");
-            }
-        }
-    }
-    for (x, coat) in [(365.0, (0.74, 0.35, 0.24)), (399.0, (0.26, 0.39, 0.54))] {
-        cr.set_source_rgb(0.85, 0.67, 0.49);
-        cr.arc(x, 79.0, 8.0, 0.0, std::f64::consts::TAU);
-        cr.fill().expect("Paint character");
-        rect(x - 8.0, 89.0, 16.0, 28.0, coat);
-        rect(x - 6.0, 117.0, 4.0, 17.0, (0.23, 0.26, 0.30));
-        rect(x + 2.0, 117.0, 4.0, 17.0, (0.23, 0.26, 0.30));
-    }
-    cr.restore().expect("Restore illustration context");
-}
-
 #[cfg(test)]
 pub fn test_flow(app: &adw::Application) {
     use std::collections::HashSet;
@@ -1539,6 +1492,30 @@ print("ok")
             default_win.height()
         );
     }
+    assert!(default_reader.illustration.is_visible());
+    assert!(default_reader.picture.paintable().is_some());
+    assert_eq!(default_reader.illustration.height(), 240);
+    let gesture = |widget: &gtk::Widget| {
+        (0..widget.observe_controllers().n_items())
+            .filter_map(|index| widget.observe_controllers().item(index))
+            .find_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+            .unwrap()
+    };
+    assert!(!default_reader.enlarged.is_visible());
+    gesture(default_reader.illustration.upcast_ref())
+        .emit_by_name::<()>("released", &[&1_i32, &1.0_f64, &1.0_f64]);
+    assert!(default_reader.enlarged.is_visible());
+    let is_large = || default_reader.enlarged.width() > 2 * default_reader.illustration.width();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !is_large() && Instant::now() < deadline {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(is_large());
+    assert!(default_win.width() <= 900 && default_win.height() <= 600);
+    gesture(default_reader.enlarged.upcast_ref())
+        .emit_by_name::<()>("released", &[&1_i32, &1.0_f64, &1.0_f64]);
+    assert!(!default_reader.enlarged.is_visible());
     default_win.close();
 
     // 2. Verify unloaded state when no XML file is loaded yet, then load a story XML file at runtime.
@@ -1740,6 +1717,13 @@ print("ok")
         .filter_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
         .find(|controller| controller.propagation_phase() == gtk::PropagationPhase::Capture)
         .unwrap();
+    for (key, shown) in [(gtk::gdk::Key::Up, true), (gtk::gdk::Key::Down, false)] {
+        assert!(window_keys.emit_by_name::<bool>(
+            "key-pressed",
+            &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
+        ));
+        assert_eq!(reader.english.is_active(), shown);
+    }
     let wait_until_paused = |reader: &Reader| {
         let deadline = Instant::now() + Duration::from_secs(6);
         let mut highlighted = false;
@@ -1771,15 +1755,20 @@ print("ok")
     );
     assert!(reader.loading_spinner.is_visible());
     assert!(reader.loading_spinner.is_spinning());
-    assert!(reader.header_spinner.is_visible());
-    assert!(reader.header_spinner.is_spinning());
+    let settle = Instant::now() + Duration::from_millis(60);
+    while Instant::now() < settle {
+        context.iteration(false);
+    }
+    let spinner = reader.loading_spinner.compute_bounds(&window).unwrap();
+    assert!(spinner.width() >= 160.0 && spinner.height() >= 160.0);
+    let center = spinner.center();
+    assert!((center.x() - window.width() as f32 / 2.0).abs() < 2.0);
+    assert!((center.y() - window.height() as f32 / 2.0).abs() < 2.0);
     assert!(!reader.entry.is_sensitive());
     assert!(reader.skip.is_sensitive());
     assert!(wait_until_paused(&reader));
     assert!(!reader.loading_spinner.is_visible());
     assert!(!reader.loading_spinner.is_spinning());
-    assert!(!reader.header_spinner.is_visible());
-    assert!(!reader.header_spinner.is_spinning());
     assert_eq!(
         reader.transcript.tooltip_text().as_deref(),
         Some("Speech voice: sv-SE-MattiasNeural · Azure live")
@@ -1805,6 +1794,18 @@ print("ok")
             &gtk::gdk::ModifierType::empty()
         ],
     ));
+    assert!(
+        reader.speech.is_paused(),
+        "Space must not advance to the next sentence"
+    );
+    assert!(window_keys.emit_by_name::<bool>(
+        "key-pressed",
+        &[
+            &gtk::gdk::Key::Right,
+            &0_u32,
+            &gtk::gdk::ModifierType::empty()
+        ],
+    ));
     assert!(reader.status.text().contains("Klockan är nio."));
     wait_until_paused(&reader);
     assert!(reader.status.text().contains("Paused after sentence"));
@@ -1821,7 +1822,7 @@ print("ok")
     assert!(window_keys.emit_by_name::<bool>(
         "key-pressed",
         &[
-            &gtk::gdk::Key::space,
+            &gtk::gdk::Key::Right,
             &0_u32,
             &gtk::gdk::ModifierType::empty()
         ],
@@ -2040,6 +2041,25 @@ print("ok")
     )
     .unwrap();
     reader.load_file(&custom_file).unwrap();
+    assert!(
+        !reader.illustration.is_visible(),
+        "A story without an image folder must still open"
+    );
+    let image_folder = custom_file.with_extension("");
+    fs::create_dir(&image_folder).unwrap();
+    gtk::gdk::MemoryTexture::new(
+        1,
+        1,
+        gtk::gdk::MemoryFormat::R8g8b8,
+        &glib::Bytes::from_static(&[200, 30, 30]),
+        3,
+    )
+    .save_to_png(image_folder.join("city.png"))
+    .unwrap();
+    reader.load_file(&custom_file).unwrap();
+    assert!(reader.illustration.is_visible());
+    assert_eq!(reader.picture.paintable().unwrap().intrinsic_width(), 1);
+    fs::remove_dir_all(&image_folder).unwrap();
     assert_eq!(reader.header_title.title().as_str(), "Kafébesöket");
     assert_eq!(reader.title.text().as_str(), "Vid disken");
     assert!(reader.choices[0].is_visible() && reader.choices[1].is_visible());

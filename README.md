@@ -116,25 +116,31 @@ including the definite ending.
 **Read aloud** reads the page, its question and all
 four options, then reads your selected response and the reply. Responses are
 locked during speech; turn off Read aloud to stop playback and read at your own
-pace. Press **Space** to pause or resume speech immediately (and type spaces
+pace. Press **Space** to pause or resume speech in progress (and type spaces
 normally once speech finishes), **Left Arrow** to repeat the current sentence,
-toggle **Pause after each sentence** (on by default) to pause automatically at
-each sentence boundary, or use **Skip** (`Ctrl+→`) to skip the
+or **Up/Down Arrow** to show or hide the English hints. With **Pause after each
+sentence** on (the default), speech stops at each sentence boundary until you
+press **Right Arrow** for the next sentence. Use **Skip** (`Ctrl+→`) to skip the
 current question without answering. Replay repeats the current page or feedback.
 Highlighting uses measured word timings (with anchored fallback across numbers
 and symbols), underscores the matching literal English word(s) when **Show
 English hints** is enabled, and automatically scrolls both the story passage and
-the choice list as you follow along, with a spinning indicator whenever uncached
+the choice list as you follow along, with a large spinner in the center of the window whenever uncached
 audio is being fetched from Azure.
 With live speech, **Mattias** reads your lines and the narration, and **Sofie**
 reads your wife's lines at her default pitch and speed. Guests draw from
 **Hillevi**, **Sofie**, and **Mattias** as their roles allow. Each guest keeps
-their own pitch and speed through the outing. A new outing casts the guests
-again.
+the same voice, pitch and speed in every session, so lines already fetched from
+Azure always play from the local cache.
 
-The original location illustrations are drawn as scalable vector scenes by the
-app: home, forest, supermarket, road, furniture store, railway and city café.
-They need no downloads, network access or external image models.
+Location illustrations are image files kept with the story, in a folder with the
+same name as its XML file: `stories/my-story.xml` uses `stories/my-story/<scene>.png`
+(or `.jpg`). A page can also have its own picture, `<page-id>.jpg`, and a `local/`
+subfolder holds private pictures that git and the release scripts skip. The bundled
+book's AI-generated page pictures are in the release downloads, not in git. Replace or
+add images there without recompiling; a page whose scene
+has no image is shown without one. Click a picture to enlarge it to the whole
+window; click again or press **Esc** to close it.
 
 ### Custom XML stories (no recompilation needed)
 
@@ -171,8 +177,8 @@ Story adventure audio is synthesized online on demand — **you need your own
 Microsoft Azure Speech API key** to hear the story read aloud. No API key or
 story audio is bundled in the app. Without a key (or after choosing **Azure
 Speech → Turn off speech**), the story still works in silent text mode, and
-**Keyboard practice** continues to work completely offline with the optional
-keyboard voice download below.
+**Keyboard practice** continues to work completely offline with the
+included keyboard voices.
 
 1. **Create an Azure Speech resource and copy your region and key:**
    - Sign in to the [Azure Portal](https://portal.azure.com/) and create a
@@ -219,39 +225,30 @@ keyboard voice download below.
 
 ## Download and run on Windows 11
 
-Download `learn-swedish-0.8.0-windows-x64.zip` from
+Download `learn-swedish-0.9.0-windows-x64.zip` from
 [GitHub Releases](https://github.com/hohum/learn_swedish/releases/latest).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
 administrator access, Rust or separate GTK install is needed. Add the Swedish
 keyboard in Windows language settings and use **Windows+Space** to select it.
-The portable ZIP is not code-signed.
-
-To add optional offline voices for **Keyboard practice**, download the existing
-[v0.2.0 speech archive](https://github.com/hohum/learn_swedish/releases/download/v0.2.0/learn-swedish-speech-0.2.0.tar.gz).
-See the Azure terms note under Ubuntu below. Close the app, open
-PowerShell in the extracted app folder (the folder containing `bin`), and run:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install_windows_speech.ps1 -Archive "$HOME\Downloads\learn-swedish-speech-0.2.0.tar.gz"
-```
-
-Use the actual path to the archive if you saved it elsewhere. The script checks
-the archive's SHA-256 and installs the keyboard voice bank into the portable
-folder without symlinks. `-ExecutionPolicy Bypass` only applies to that
-PowerShell process. Story adventure speech is synthesized online on demand via
-**Azure Speech** (see **Live adventure speech** above).
+The portable ZIP is not code-signed. It contains everything: the app, the
+illustrated story and the offline voices for **Keyboard practice** (see the Azure
+terms note under Ubuntu below). Only story speech needs more; see **Live
+adventure speech** above.
 
 ### Build the Windows ZIP
 
 Run these commands in **MSYS2 UCRT64** on Windows:
 
 ```sh
+mkdir -p dist
+[ -f dist/learn-swedish-speech-0.2.0.tar.gz ] || curl -L -o dist/learn-swedish-speech-0.2.0.tar.gz https://github.com/hohum/learn_swedish/releases/download/v0.2.0/learn-swedish-speech-0.2.0.tar.gz
 pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugins-base,gst-plugins-good} zip
 bash scripts/build_windows.sh
 ```
 
-The ZIP is created in `dist`. `THIRD-PARTY.txt` lists its bundled packages.
+The ZIP is created in `dist`. Page pictures (`stories/<book>/<page-id>.jpg`) are
+included if you have them; copy them from a release download. `THIRD-PARTY.txt` lists its bundled packages.
 
 ## Download and install on Ubuntu 26.04
 
@@ -262,31 +259,19 @@ Ubuntu releases or ARM devices.
 In the directory containing the download:
 
 ```sh
-sudo apt install ./learn-swedish_0.8.0_ubuntu26.04_amd64.deb
+sudo apt install ./learn-swedish_0.9.0_ubuntu26.04_amd64.deb
 learn-swedish
 ```
 
 The package installs runtime dependencies and adds **Swedish Keys** to the app
-launcher. No Rust compiler is needed. A `.tar.gz` containing the standalone
-binary is also available; it requires the same native libraries as the `.deb`.
+launcher. It contains everything: the app, the illustrated story and the offline
+voices for **Keyboard practice**. No Rust compiler is needed.
 Verify downloads with `sha256sum --ignore-missing -c SHA256SUMS` after downloading
 your chosen files and their checksum file.
 
-**Keyboard speech recordings are a separate optional download**, not bundled in
-the app packages. Download [learn-swedish-speech-0.2.0.tar.gz](https://github.com/hohum/learn_swedish/releases/download/v0.2.0/learn-swedish-speech-0.2.0.tar.gz) for
-the offline keyboard recordings and their word timings (story speech is
-synthesized online on demand; see **Live adventure speech** above).
-Close the app, then install the recordings from your download directory:
-
-```sh
-data="${XDG_DATA_HOME:-$HOME/.local/share}/learn-swedish"
-mkdir -p "$data"
-tar -xzf learn-swedish-speech-0.2.0.tar.gz -C "$data"
-```
-
-Relaunch the app to use the Sofie synthetic voice offline in Keyboard practice. No Azure
-account, key, SDK or network connection is needed for keyboard playback. Installing the
-archive selects the downloaded bank; previously prepared banks are retained.
+Recordings you prepared or installed earlier in `~/.local/share/learn-swedish/speech`
+are used instead of the packaged ones. No Azure account, key, SDK or network
+connection is needed for keyboard playback.
 
 The app's MIT source license does not
 grant rights to Microsoft-generated recordings or Piper models. Microsoft's
@@ -315,10 +300,9 @@ learn-swedish --prepare-azure-speech
 
 The region defaults to `australiaeast`; set `SPEECH_REGION` to your own resource's
 region if different. The API key is requested only at a hidden local terminal
-prompt. For the tar download, run `./learn-swedish` and use the bundled
-`scripts/requirements-azure.txt` instead. For Piper setup with either prebuilt
-download, replace `cargo run --locked -- --prepare-speech` below with
-`learn-swedish --prepare-speech` or `./learn-swedish --prepare-speech`.
+prompt. For Piper setup, replace
+`cargo run --locked -- --prepare-speech` below with
+`learn-swedish --prepare-speech`.
 
 ## Build and run on Ubuntu
 
@@ -526,8 +510,10 @@ After a correct answer, input remains locked until the next card.
 **Speak my answers and feedback in Swedish** controls typed-character speech
 followed by the randomly selected answer feedback. Both default to on.
 **Pause after each sentence** is also on by default: press **Space** to pause
-or resume speech immediately (Space types normally once speech finishes), press
-**Left Arrow** to repeat the current sentence, or use **Next / Skip**
+or resume speech in progress (Space types normally once speech finishes),
+**Right Arrow** to play the next sentence after an automatic pause,
+**Left Arrow** to repeat the current sentence, **Up/Down Arrow** to show or hide
+the English hints, or use **Next / Skip**
 (`Ctrl+→`) to skip the current card without answering.
 Replay, typing another character, Next, switching sets, turning off a speech
 checkbox and closing the window stop the entire current sequence. The bilingual
@@ -585,20 +571,23 @@ without modifying the downloaded model. No engine or model is bundled in this pr
 
 - [src/lesson.rs](src/lesson.rs): curriculum and manual lesson state, with no GUI dependencies.
 - [src/adventure.rs](src/adventure.rs) & [src/adventure/xml.rs](src/adventure/xml.rs): zero-dependency Story XML v1.0 parser, graph/encounter validator, and dynamic book state.
-- [src/story_ui.rs](src/story_ui.rs): Story adventure reader, vector scenes, and runtime **Open story…** loader.
+- [src/story_ui.rs](src/story_ui.rs): Story adventure reader, scene images, and runtime **Open story…** loader.
 - [src/main.rs](src/main.rs): native interface and input handling.
 - [src/speech.rs](src/speech.rs): offline Azure/Piper preparation and asynchronous WAV playback.
 - [src/speech/azure.rs](src/speech/azure.rs): on-demand casting, requests, and session cache.
 - [stories/en-lagom-aventyrlig-lordag.xml](stories/en-lagom-aventyrlig-lordag.xml) & [stories/story-v1.xsd](stories/story-v1.xsd): exported choose-your-own-adventure book and W3C XML Schema.
+- [stories/en-lagom-aventyrlig-lordag/](stories/en-lagom-aventyrlig-lordag/): that book's scene images.
 - [docs/story-xml-spec.md](docs/story-xml-spec.md): Module 2 Story XML v1.0 specification and minimal example.
 - [scripts/live_azure_speech.py](scripts/live_azure_speech.py): multi-voice Azure synthesis and timing extraction.
 - [scripts/prepare_speech.py](scripts/prepare_speech.py): full-phrase neural audio and measured word timings; embedded into the Rust preparation command.
 - [scripts/prepare_azure_speech.py](scripts/prepare_azure_speech.py): hidden local credential prompt, Azure Sofie recordings and measured word boundaries; embedded into the Rust Azure preparation command.
-- [scripts/build_release.py](scripts/build_release.py): Ubuntu 26.04 `.deb`, tar archive and checksums from an explicit file allowlist, without generated speech or credentials.
+- [scripts/build_release.py](scripts/build_release.py): Ubuntu 26.04 `.deb` and checksums from an explicit file allowlist, without credentials.
 
-On Ubuntu 26.04 x86_64, build release downloads with `python3 -B scripts/build_release.py`.
-Artifacts are written to the ignored `dist` directory. Generated recordings
-remain in the user's data directory and are never read by the release packager.
+On Ubuntu 26.04 x86_64, build the `.deb` with `python3 -B scripts/build_release.py`
+(after the Windows ZIP, so that `SHA256SUMS` covers both).
+Artifacts are written to the ignored `dist` directory. The keyboard voices come
+from the published v0.2.0 archive in `dist`; recordings in the user's data directory
+are never read by the release packager.
 
 ```sh
 # Core behavior, without requiring GTK development libraries or a display:

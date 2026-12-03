@@ -612,7 +612,7 @@ pub struct Speech {
     auto_pause: Cell<bool>,
     transcript: RefCell<Option<Transcript>>,
     last_sentence: RefCell<Option<LastSentence>>,
-    spinners: RefCell<Vec<gtk::Spinner>>,
+    spinner: RefCell<Option<gtk::Spinner>>,
     on_phrase: RefCell<Option<PhraseListener>>,
     azure: Rc<AzureSpeech>,
     cast: RefCell<azure::Cast>,
@@ -630,6 +630,17 @@ fn data_dir() -> PathBuf {
         return bundle.to_path_buf();
     }
     glib::user_data_dir().join("learn-swedish")
+}
+
+/// The user's own recordings, or else those installed with the Ubuntu package.
+fn playback_data_dir(user: PathBuf, installed: &Path) -> PathBuf {
+    if !audio_directories(&user).iter().any(|dir| dir.exists())
+        && audio_directories(installed).iter().any(|dir| dir.exists())
+    {
+        installed.to_path_buf()
+    } else {
+        user
+    }
 }
 
 fn audio_directories(data: &Path) -> Vec<PathBuf> {
@@ -662,12 +673,15 @@ impl Speech {
             playback: RefCell::new(None),
             pending: RefCell::new(None),
             timer: RefCell::new(None),
-            audio_dirs: audio_directories(&data_dir()),
+            audio_dirs: audio_directories(&playback_data_dir(
+                data_dir(),
+                Path::new("/usr/share/learn-swedish"),
+            )),
             show_english: Cell::new(false),
             auto_pause: Cell::new(true),
             transcript: RefCell::new(None),
             last_sentence: RefCell::new(None),
-            spinners: RefCell::new(Vec::new()),
+            spinner: RefCell::new(None),
             on_phrase: RefCell::new(None),
             azure,
             cast: RefCell::default(),
@@ -915,15 +929,9 @@ fn validate_audio(staging: &Path, phrases: &[Phrase]) -> Result<(), Box<dyn Erro
 }
 
 impl Speech {
-    pub fn register_spinner(&self, spinner: &gtk::Spinner) {
-        let loading = self.is_loading();
-        spinner.set_visible(loading);
-        if loading {
-            spinner.start();
-        } else {
-            spinner.stop();
-        }
-        self.spinners.borrow_mut().push(spinner.clone());
+    pub fn set_spinner(&self, spinner: &gtk::Spinner) {
+        self.spinner.replace(Some(spinner.clone()));
+        self.set_loading(self.is_loading());
     }
 
     pub fn set_phrase_listener(&self, listener: impl Fn(Option<usize>) + 'static) {
@@ -935,13 +943,9 @@ impl Speech {
     }
 
     fn set_loading(&self, loading: bool) {
-        for spinner in self.spinners.borrow().iter() {
+        if let Some(spinner) = self.spinner.borrow().as_ref() {
             spinner.set_visible(loading);
-            if loading {
-                spinner.start();
-            } else {
-                spinner.stop();
-            }
+            spinner.set_spinning(loading);
         }
     }
 
@@ -999,10 +1003,6 @@ impl Speech {
 
     pub fn set_cast(&self, actors: &[learn_swedish::adventure::ActorSpec]) {
         self.cast.borrow_mut().set_specs(actors.to_vec());
-    }
-
-    pub fn recast_guests(&self) {
-        self.cast.borrow_mut().recast_guests();
     }
 
     pub fn set_show_english(&self, show: bool) {
@@ -1161,7 +1161,7 @@ impl Speech {
             )
         });
         if !enabled && resume_auto_pause {
-            self.toggle_pause();
+            self.next_sentence();
         }
     }
 
@@ -1345,6 +1345,19 @@ impl Speech {
                 self.start_timer();
                 true
             }
+            // Automatic pauses wait for `next_sentence`; Space is only swallowed here.
+            PauseState::AtSentenceEnd | PauseState::AtClipEnd => true,
+        }
+    }
+
+    /// Continue from an automatic pause with the next sentence. Returns whether speech is active.
+    pub fn next_sentence(self: &Rc<Self>) -> bool {
+        let mut state = self.playback.borrow_mut();
+        let Some(playback) = state.as_mut() else {
+            return false;
+        };
+        match playback.pause_state {
+            PauseState::Playing | PauseState::Manual => true,
             PauseState::AtSentenceEnd => {
                 playback.sentence += 1;
                 let clip = &playback.clips[playback.current];
@@ -1918,7 +1931,7 @@ impl Speech {
                         self.show_transcript(&playback.phrases, &playback.transcript);
                         playback
                             .status
-                            .set_label("Paused after sentence · Space to continue · ← to repeat");
+                            .set_label("Paused after sentence · → for next sentence · ← to repeat");
                         self.timer.borrow_mut().take();
                         return glib::ControlFlow::Break;
                     }
@@ -2009,7 +2022,7 @@ impl Speech {
                                 playback.highlighted = None;
                                 self.show_transcript(&playback.phrases, &playback.transcript);
                                 playback.status.set_label(
-                                    "Paused after sentence · Space to continue · ← to repeat",
+                                    "Paused after sentence · → for next sentence · ← to repeat",
                                 );
                                 self.timer.borrow_mut().take();
                                 return glib::ControlFlow::Break;
@@ -2151,7 +2164,7 @@ impl Speech {
             auto_pause: Cell::new(true),
             transcript: RefCell::new(None),
             last_sentence: RefCell::new(None),
-            spinners: RefCell::new(Vec::new()),
+            spinner: RefCell::new(None),
             on_phrase: RefCell::new(None),
             azure: Rc::new(AzureSpeech::default()),
             cast: RefCell::default(),
@@ -2235,6 +2248,21 @@ mod tests {
         clean_staging(&current).unwrap();
         clean_staging(&staging).unwrap();
         fs::remove_dir(data).unwrap();
+    }
+
+    #[test]
+    fn installed_voices_are_used_only_without_the_users_own() {
+        let root =
+            std::env::temp_dir().join(format!("swedish-voices-{}", glib::uuid_string_random()));
+        let (user, installed) = (root.join("user"), root.join("installed"));
+        let selected = || playback_data_dir(user.clone(), &installed);
+        assert_eq!(selected(), user);
+        fs::create_dir_all(installed.join("speech").join(AZURE_VOICE)).unwrap();
+        fs::create_dir_all(user.join("speech")).unwrap();
+        assert_eq!(selected(), installed);
+        fs::create_dir(user.join("speech").join(VOICES[0])).unwrap();
+        assert_eq!(selected(), user);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

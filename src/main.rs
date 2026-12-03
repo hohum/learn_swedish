@@ -577,7 +577,7 @@ fn build_window(
     options.set_halign(gtk::Align::Center);
     body.append(&options);
     body.append(&label(
-        "Swedish keyboard · AltGr = Right Alt · Space: pause/resume · ←: repeat · Ctrl+→: skip",
+        "AltGr = Right Alt · Space: pause/resume · →: next sentence · ←: repeat · ↑/↓: English hints · Ctrl+→: skip",
         "dim-label",
     ));
     let clamp = adw::Clamp::builder().maximum_size(960).child(&body).build();
@@ -645,9 +645,17 @@ fn build_window(
     playback_keys.connect_key_pressed(glib::clone!(
         #[weak]
         practice,
+        #[weak]
+        window,
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |_, key, _, modifiers| {
+            // Leave typing and list navigation inside open menus alone.
+            if gtk::prelude::GtkWindowExt::focus(&window)
+                .is_some_and(|focus| focus.ancestor(gtk::Popover::static_type()).is_some())
+            {
+                return glib::Propagation::Proceed;
+            }
             let shortcut_modifiers = modifiers
                 & (gtk::gdk::ModifierType::CONTROL_MASK
                     | gtk::gdk::ModifierType::ALT_MASK
@@ -660,6 +668,17 @@ fn build_window(
                 if practice.repeat_sentence() {
                     return glib::Propagation::Stop;
                 }
+            } else if key == gtk::gdk::Key::Right && shortcut_modifiers.is_empty() {
+                if practice.speech.next_sentence() {
+                    return glib::Propagation::Stop;
+                }
+            } else if matches!(key, gtk::gdk::Key::Up | gtk::gdk::Key::Down)
+                && shortcut_modifiers.is_empty()
+            {
+                practice
+                    .show_english
+                    .set_active(!practice.show_english.is_active());
+                return glib::Propagation::Stop;
             } else if key == gtk::gdk::Key::Right
                 && shortcut_modifiers == gtk::gdk::ModifierType::CONTROL_MASK
             {
@@ -1202,6 +1221,15 @@ mod tests {
                 &gtk::gdk::ModifierType::empty()
             ],
         ));
+        assert!(practice.speech.is_paused());
+        assert!(window_keys.emit_by_name::<bool>(
+            "key-pressed",
+            &[
+                &gtk::gdk::Key::Right,
+                &0_u32,
+                &gtk::gdk::ModifierType::empty()
+            ],
+        ));
         assert_eq!(
             practice.speech_status.text(),
             format!("Speaking Swedish: {}", feedback_phrase(true, 0).swedish)
@@ -1228,6 +1256,13 @@ mod tests {
             format!("Speaking Swedish: {}", feedback_phrase(true, 0).swedish)
         );
         finish_playback(&practice);
+        for (key, shown) in [(gtk::gdk::Key::Down, true), (gtk::gdk::Key::Up, false)] {
+            assert!(window_keys.emit_by_name::<bool>(
+                "key-pressed",
+                &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
+            ));
+            assert_eq!(practice.show_english.is_active(), shown);
+        }
         let before_skip = practice.lesson.borrow().position();
         practice.play(vec![spoken_input("a").unwrap()], false);
         assert!(window_keys.emit_by_name::<bool>(

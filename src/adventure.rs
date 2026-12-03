@@ -10,44 +10,41 @@ use xml::{Element, escape_attr, escape_text};
 
 const DEFAULT_SUBTITLE: &str = "A Swedish choose-your-own-adventure";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scene {
-    Home,
-    Woods,
-    Shop,
-    Road,
-    Ikea,
-    Train,
-    City,
+/// Scene names become image file names, so they must not contain path separators or dots.
+fn parse_scene(value: &str) -> Result<String, String> {
+    let scene = value.trim();
+    if scene
+        .bytes()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_'))
+    {
+        Ok(scene.to_owned())
+    } else {
+        Err(format!(
+            "Invalid scene {scene:?}; use only lowercase letters a-z, digits, '-' and '_'"
+        ))
+    }
 }
 
-impl Scene {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Home => "home",
-            Self::Woods => "woods",
-            Self::Shop => "shop",
-            Self::Road => "road",
-            Self::Ikea => "ikea",
-            Self::Train => "train",
-            Self::City => "city",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, String> {
-        match value.trim() {
-            "home" => Ok(Self::Home),
-            "woods" => Ok(Self::Woods),
-            "shop" => Ok(Self::Shop),
-            "road" => Ok(Self::Road),
-            "ikea" => Ok(Self::Ikea),
-            "train" => Ok(Self::Train),
-            "city" => Ok(Self::City),
-            other => Err(format!(
-                "Unknown scene {other:?}; expected home, woods, shop, road, ikea, train, or city"
-            )),
-        }
-    }
+/// Find a page's illustration in the folder named after the story file. For `stories/my-story.xml`:
+/// `my-story/<page-id>.png`, or else the picture its scene shares, `my-story/<scene>.png`
+/// (`.jpg` and `.jpeg` also work). Private pictures in `my-story/local/` are preferred to both.
+pub fn page_image(story_file: &Path, page_id: &str, scene: &str) -> Option<PathBuf> {
+    let folder = story_file.with_extension("");
+    // Page ids are free text, so only use those that are safe file names.
+    let page_id = parse_scene(page_id).ok();
+    [folder.join("local"), folder]
+        .iter()
+        .flat_map(|folder| {
+            page_id
+                .as_deref()
+                .into_iter()
+                .chain([scene])
+                .map(move |name| (folder, name))
+        })
+        .flat_map(|(folder, name)| {
+            ["png", "jpg", "jpeg"].map(|extension| folder.join(format!("{name}.{extension}")))
+        })
+        .find(|path| path.is_file())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +104,7 @@ pub struct Choice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub id: String,
-    pub scene: Scene,
+    pub scene: String,
     pub title: Line,
     pub setup: Vec<Line>,
     pub question: Line,
@@ -182,7 +179,7 @@ pub struct EncounterItem {
 pub struct EncounterStop {
     pub after: String,
     pub before: String,
-    pub scene: Scene,
+    pub scene: String,
     pub title: Line,
     pub question: Line,
     pub encounters: Vec<EncounterItem>,
@@ -503,7 +500,7 @@ impl Story {
             page_el.check_allowed_attrs(&["id", "scene"])?;
             page_el.check_allowed_children(&["title", "setup", "question", "choices"])?;
             let page_id = page_el.required_attr("id")?.to_owned();
-            let scene = Scene::parse(page_el.required_attr("scene")?)?;
+            let scene = parse_scene(page_el.required_attr("scene")?)?;
             let page_title = parse_line(page_el.required_child("title")?, Some(&narrator), true)?;
             let mut setup = Vec::new();
             if let Some(setup_el) = page_el.child("setup")? {
@@ -629,7 +626,7 @@ impl Story {
                     stop_el.check_allowed_children(&["title", "question", "encounter"])?;
                     let after = stop_el.required_attr("after")?.to_owned();
                     let before = stop_el.required_attr("before")?.to_owned();
-                    let scene = Scene::parse(stop_el.required_attr("scene")?)?;
+                    let scene = parse_scene(stop_el.required_attr("scene")?)?;
                     let stop_title =
                         parse_line(stop_el.required_child("title")?, Some(&narrator), true)?;
                     let question =
@@ -1018,7 +1015,7 @@ impl Story {
                 out,
                 "{indent}<page id=\"{}\" scene=\"{}\">",
                 escape_attr(&page.id),
-                page.scene.as_str()
+                page.scene
             )
             .unwrap();
             write_line(
@@ -1111,7 +1108,7 @@ impl Story {
                         "      <stop after=\"{}\" before=\"{}\" scene=\"{}\">",
                         escape_attr(&stop.after),
                         escape_attr(&stop.before),
-                        stop.scene.as_str()
+                        stop.scene
                     )
                     .unwrap();
                     write_line(
@@ -1284,7 +1281,7 @@ pub struct NavigatorEntry {
     pub id: String,
     pub title_sv: String,
     pub title_en: String,
-    pub scene: Scene,
+    pub scene: String,
     pub active_index: Option<usize>,
     pub visited: bool,
 }
@@ -1566,7 +1563,7 @@ impl Book {
                         }
                         let mut page = Page {
                             id: enc.id.clone(),
-                            scene: stop.scene,
+                            scene: stop.scene.clone(),
                             title: stop.title.clone(),
                             setup: vec![enc.setup.clone()],
                             question: stop.question.clone(),
@@ -1592,7 +1589,7 @@ impl Book {
                 id: page.id.clone(),
                 title_sv: page.title.swedish.clone(),
                 title_en: page.title.english.clone(),
-                scene: page.scene,
+                scene: page.scene.clone(),
                 active_index: Some(index),
                 visited: self.seen.contains(&page.id),
             })
@@ -1609,7 +1606,7 @@ impl Book {
                             id: variant.id.clone(),
                             title_sv: variant.title.swedish.clone(),
                             title_en: variant.title.english.clone(),
-                            scene: variant.scene,
+                            scene: variant.scene.clone(),
                             active_index: None,
                             visited: self.seen.contains(&variant.id),
                         });
@@ -1626,7 +1623,7 @@ impl Book {
                                 id: enc.id.clone(),
                                 title_sv: stop.title.swedish.clone(),
                                 title_en: enc.setup.swedish.clone(),
-                                scene: stop.scene,
+                                scene: stop.scene.clone(),
                                 active_index: None,
                                 visited: self.seen.contains(&enc.id),
                             });
@@ -1816,7 +1813,7 @@ fn insert_encounters(
                 after_pos + 1,
                 Page {
                     id: chosen.id.clone(),
-                    scene: stop.scene,
+                    scene: stop.scene.clone(),
                     title: stop.title.clone(),
                     setup: vec![chosen.setup.clone()],
                     question: stop.question.clone(),
@@ -2118,7 +2115,41 @@ mod tests {
         for path in files {
             let story = Story::from_xml_file(&path).unwrap();
             verify_story_graph_and_round_trip(&story);
+            let stops = story.encounters.iter().flat_map(|pool| &pool.routes);
+            let scenes = story
+                .all_pages()
+                .map(|page| &page.scene)
+                .chain(stops.flat_map(|route| &route.stops).map(|stop| &stop.scene));
+            for scene in scenes {
+                assert!(
+                    page_image(&path, "", scene).is_some(),
+                    "{} has no image for scene {scene:?}",
+                    path.display()
+                );
+            }
         }
+    }
+
+    #[test]
+    fn page_images_prefer_local_then_the_page_then_its_scene() {
+        let root = std::env::temp_dir().join(format!("swedish-images-{}", std::process::id()));
+        let story = root.join("book.xml");
+        let folder = root.join("book");
+        fs::create_dir_all(folder.join("local")).unwrap();
+        let find = |id: &str| page_image(&story, id, "home");
+        assert_eq!(find("kitchen"), None);
+        for name in [
+            "home.png",
+            "kitchen.jpg",
+            "local/home.jpg",
+            "local/kitchen.jpg",
+        ] {
+            fs::write(folder.join(name), "").unwrap();
+            assert_eq!(find("kitchen"), Some(folder.join(name)));
+        }
+        assert_eq!(find("other"), Some(folder.join("local/home.jpg")));
+        assert_eq!(find("../book/kitchen"), Some(folder.join("local/home.jpg")));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -2321,6 +2352,23 @@ mod tests {
             Story::from_xml(&broken_xml)
                 .unwrap_err()
                 .contains("unknown next page")
+        );
+
+        let own_scene = custom_xml.replace("scene=\"city\"", "scene=\"my-cafe_2\"");
+        assert_eq!(
+            Story::from_xml(&own_scene)
+                .unwrap()
+                .all_pages()
+                .next()
+                .unwrap()
+                .scene,
+            "my-cafe_2"
+        );
+        let escaping_scene = custom_xml.replace("scene=\"city\"", "scene=\"../city\"");
+        assert!(
+            Story::from_xml(&escaping_scene)
+                .unwrap_err()
+                .contains("Invalid scene")
         );
 
         let bad_actor_xml = custom_xml.replace("actor=\"narrator\"", "actor=\"ghost\"");

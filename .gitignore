@@ -13,3 +13,7 @@ __pycache__/
 /voices/
 /azure-env/
 /piper-env/
+# Page pictures are too large for git; they ship in the release downloads.
+/stories/*/*.jpg
+# Private story pictures: never commit or release these.
+/stories/*/local/
