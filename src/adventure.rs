@@ -2086,7 +2086,7 @@ mod tests {
             assert_eq!(by_id.len(), book.pages.len());
             let mut seen = HashSet::new();
             walk(&book.page().id, &by_id, &mut Vec::new(), &mut seen);
-            assert_eq!(seen.len(), book.pages.len());
+            // A pool can pick between whole routes, so one book may not reach every page.
             all_seen.extend(seen.into_iter().map(str::to_owned));
         }
         let expected_ids: HashSet<String> = story

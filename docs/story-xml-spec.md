@@ -148,7 +148,7 @@ stories/
 - The file name is the scene name plus `.png`, `.jpg` or `.jpeg` (tried in that order).
 - A single page or encounter can have its own picture, named after its `id` (for example `cafe-order.jpg`). It is used instead of the scene's picture. This needs an `id` made of the same characters as scene names.
 - Pictures in a `local/` subfolder (for example `fika/local/cafe-order.jpg`) are preferred to all others. That folder is ignored by git and left out of releases, so use it for private pictures.
-- Images are scaled to fit a space 240 pixels high without cropping or distortion, and clicking one enlarges it to the whole window. A 16:9 shape fits best; the bundled ones are 1760×600.
+- Images are scaled to fit a space 240 pixels high without cropping or distortion, and clicking one enlarges it to the whole window. A 16:9 shape fits best, for example 1536×864.
 - Images are optional. If a scene has no image file, the page is shown without an illustration.
 - When renaming or moving a story, rename or move its image folder with it.
 

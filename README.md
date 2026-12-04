@@ -69,14 +69,27 @@ wife helps you find the words. Every outing starts at home and returns home:
   furniture measurements, warehouse directions, toilets and loading safely.
 - **Gothenburg by train:** tickets, delays, a cancelled train and replacement
   bus, ordering fika, sharing a café table, a toilet code and the journey home.
+- **Swimming:** the weather picks the season at random. In summer it is the naturist
+  beach, with sunscreen, a familiar neighbour, sausages and a thieving gull. In
+  winter it is a hot sauna, a hole in the ice and fika.
+- **The dentist:** booking a time, a filling, small talk with your mouth open, and
+  a sale on extra teeth.
+- **The flying club:** a joy flight in a 1970s Cessna 172 on a windy day, with a
+  pilot who looks fifteen, and a landing to remember.
+- **A drive in the country:** an Australian licence, the wrong side of the car, the
+  wrong side of the road, giving way to the right, a breakdown, a tow truck and a
+  mechanic who listens to engines.
+- **Dinner at the summer house:** your wife's parents, a toast, a joke about
+  gluten-free bread that nobody else finds funny, and a small dog with an
+  unfortunate name and unusual tricks.
 
-The expanded adventure spans 434 unique pages — including 64 randomized
+The expanded adventure spans 526 unique pages — including 64 randomized
 leaving-home combinations (from dead phone batteries, coffee stains and deceptive
 sunshine to snapped shoelaces, hallway rubbish bags and missing glasses), all
-five Saturday activities side-by-side on the main choice page, spontaneous
+ten Saturday activities (the three by car share one choice on the main page), spontaneous
 encounters where you explain in varied ways that your Swedish is still shaky and
 offer to practise if they aren't rushed (or switch to English if they are, with
-every participant's phrasing randomized across `<alt>` variants), 330 randomized
+every participant's phrasing randomized across `<alt>` variants), 363 randomized
 route encounters, and 64 randomized returning-home and Saturday-evening
 combinations (without repeating seen scenarios). At Willys, you might buy
 three ripe pears, hunt for wholegrain mustard, or pick a substitute for sold-out
@@ -225,7 +238,7 @@ included keyboard voices.
 
 ## Download and run on Windows 11
 
-Download `learn-swedish-0.9.0-windows-x64.zip` from
+Download `learn-swedish-0.10.0-windows-x64.zip` from
 [GitHub Releases](https://github.com/hohum/learn_swedish/releases/latest).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
@@ -259,7 +272,7 @@ Ubuntu releases or ARM devices.
 In the directory containing the download:
 
 ```sh
-sudo apt install ./learn-swedish_0.9.0_ubuntu26.04_amd64.deb
+sudo apt install ./learn-swedish_0.10.0_ubuntu26.04_amd64.deb
 learn-swedish
 ```
 
