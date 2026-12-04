@@ -2076,8 +2076,18 @@ mod tests {
             .unwrap_or(1);
         let max_pool = max_enc_pool.max(max_page_pool).max(1);
         let mut all_seen = HashSet::new();
-        for index in 0..max_pool {
-            let book = Book::from_story(rc.clone(), |upper| index % upper);
+        // First every position in every pool, then mixed draws for pools inside pooled routes.
+        for index in 0..max_pool + 200 {
+            let mut state = index as u64;
+            let book = Book::from_story(rc.clone(), |upper| {
+                if index < max_pool {
+                    return index % upper;
+                }
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (state >> 33) as usize % upper
+            });
             let by_id: HashMap<_, _> = book
                 .pages
                 .iter()

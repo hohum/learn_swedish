@@ -69,9 +69,9 @@ wife helps you find the words. Every outing starts at home and returns home:
   furniture measurements, warehouse directions, toilets and loading safely.
 - **Gothenburg by train:** tickets, delays, a cancelled train and replacement
   bus, ordering fika, sharing a café table, a toilet code and the journey home.
-- **Swimming:** the weather picks the season at random. In summer it is the naturist
-  beach, with sunscreen, a familiar neighbour, sausages and a thieving gull. In
-  winter it is a hot sauna, a hole in the ice and fika.
+- **Swimming:** picked at random: the naturist beach, with sunscreen, a familiar
+  neighbour and sausages; an ordinary beach, with jellyfish and dill ice cream; or a
+  winter sauna, a hole in the ice and fika.
 - **The dentist:** booking a time, a filling, small talk with your mouth open, and
   a sale on extra teeth.
 - **The flying club:** a joy flight in a 1970s Cessna 172 on a windy day, with a
@@ -83,7 +83,13 @@ wife helps you find the words. Every outing starts at home and returns home:
   gluten-free bread that nobody else finds funny, and a small dog with an
   unfortunate name and unusual tricks.
 
-The expanded adventure spans 526 unique pages — including 64 randomized
+The last five rarely go the same way twice. Random twists send them down different
+routes, some with their own ending: a dog runs off with your trousers, the sauna door
+freezes shut, the power goes out in the middle of a filling, the Cessna comes down in
+a lake or a heap of manure, the head gasket blows, a moose licks the car clean, or
+your father-in-law opens a tin of fermented herring.
+
+The expanded adventure spans 577 unique pages — including 64 randomized
 leaving-home combinations (from dead phone batteries, coffee stains and deceptive
 sunshine to snapped shoelaces, hallway rubbish bags and missing glasses), all
 ten Saturday activities (the three by car share one choice on the main page), spontaneous
@@ -238,7 +244,7 @@ included keyboard voices.
 
 ## Download and run on Windows 11
 
-Download `learn-swedish-0.10.0-windows-x64.zip` from
+Download `learn-swedish-0.11.0-windows-x64.zip` from
 [GitHub Releases](https://github.com/hohum/learn_swedish/releases/latest).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
@@ -272,7 +278,7 @@ Ubuntu releases or ARM devices.
 In the directory containing the download:
 
 ```sh
-sudo apt install ./learn-swedish_0.10.0_ubuntu26.04_amd64.deb
+sudo apt install ./learn-swedish_0.11.0_ubuntu26.04_amd64.deb
 learn-swedish
 ```
 
