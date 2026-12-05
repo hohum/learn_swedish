@@ -1212,22 +1212,61 @@ fn write_line(out: &mut String, indent: &str, tag: &str, line: &Line, omit_actor
     writeln!(out, "{indent}</{tag}>").unwrap();
 }
 
-/// Where Install story pack… puts stories: a per-user folder that story_search_dirs() always searches.
-pub fn user_story_dir() -> Option<PathBuf> {
+fn user_data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        return Some(PathBuf::from(local).join("learn-swedish").join("stories"));
+        return Some(PathBuf::from(local).join("learn-swedish"));
     }
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-        return Some(PathBuf::from(xdg).join("learn-swedish").join("stories"));
+        return Some(PathBuf::from(xdg).join("learn-swedish"));
     }
     std::env::var_os("HOME").map(|home| {
         PathBuf::from(home)
             .join(".local")
             .join("share")
             .join("learn-swedish")
-            .join("stories")
     })
+}
+
+/// Where Install story pack… puts stories: a per-user folder that story_search_dirs() always searches.
+pub fn user_story_dir() -> Option<PathBuf> {
+    user_data_dir().map(|dir| dir.join("stories"))
+}
+
+/// The file that remembers which randomly drawn pages of a story were already shown, one id per line.
+pub fn seen_file(story: &Story, story_file: &Path) -> Option<PathBuf> {
+    let key = story
+        .id
+        .clone()
+        .or_else(|| Some(story_file.file_stem()?.to_string_lossy().into_owned()))?;
+    let safe = key
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !key.starts_with('.');
+    safe.then(|| user_data_dir().map(|dir| dir.join("seen").join(format!("{key}.txt"))))?
+}
+
+pub fn load_seen(file: &Path) -> HashSet<String> {
+    std::fs::read_to_string(file)
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn save_seen(file: &Path, seen: &HashSet<String>) -> std::io::Result<()> {
+    let mut ids: Vec<_> = seen.iter().map(String::as_str).collect();
+    ids.sort_unstable();
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temporary = file.with_extension("tmp");
+    std::fs::write(&temporary, ids.join("\n") + "\n")?;
+    std::fs::rename(&temporary, file)
 }
 
 pub fn story_search_dirs() -> Vec<PathBuf> {
@@ -1374,8 +1413,17 @@ impl Book {
         Ok(Self::from_story(Rc::new(story), choose))
     }
 
-    pub fn from_story(story: Rc<Story>, mut choose: impl FnMut(usize) -> usize) -> Self {
-        Self::build(story, HashSet::new(), None, false, &mut choose)
+    pub fn from_story(story: Rc<Story>, choose: impl FnMut(usize) -> usize) -> Self {
+        Self::with_seen(story, HashSet::new(), choose)
+    }
+
+    /// Like `from_story`, remembering pages seen in earlier sessions so they are not drawn again until the rest have been.
+    pub fn with_seen(
+        story: Rc<Story>,
+        seen: HashSet<String>,
+        mut choose: impl FnMut(usize) -> usize,
+    ) -> Self {
+        Self::build(story, seen, None, false, &mut choose)
     }
 
     fn build(
@@ -1630,6 +1678,141 @@ impl Book {
             }
         }
         false
+    }
+
+    /// The pages the current one could be swapped for: the rest of its pool, or the other encounters of its stop.
+    fn redraw_options(&self) -> Vec<String> {
+        if self.finished {
+            return Vec::new();
+        }
+        let current = self.page().id.as_str();
+        let others = |ids: Vec<&str>| -> Vec<String> {
+            ids.into_iter()
+                .filter(|id| *id != current && !self.pages.iter().any(|page| page.id == *id))
+                .map(str::to_owned)
+                .collect()
+        };
+        for entry in &self.story.pages {
+            if let PageEntry::Pool { variants, .. } = entry
+                && variants.iter().any(|v| v.id == current)
+            {
+                return others(variants.iter().map(|v| v.id.as_str()).collect());
+            }
+        }
+        if let Some(pool) = &self.story.encounters {
+            for stop in pool.routes.iter().flat_map(|route| &route.stops) {
+                if stop.encounters.iter().any(|e| e.id == current) {
+                    return others(stop.encounters.iter().map(|e| e.id.as_str()).collect());
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    /// Whether the current page was drawn at random and another can be drawn in its place.
+    pub fn can_redraw(&self) -> bool {
+        !self.redraw_options().is_empty()
+    }
+
+    /// Swaps the current page, drawn at random from a pool or an encounter stop, for another
+    /// one from the same place, preferring pages not seen yet. Links into it follow the swap.
+    pub fn redraw(&mut self, mut choose: impl FnMut(usize) -> usize) -> bool {
+        let options = self.redraw_options();
+        if options.is_empty() {
+            return false;
+        }
+        let unseen: Vec<_> = options
+            .iter()
+            .filter(|id| !self.seen.contains(*id))
+            .collect();
+        let candidates = if unseen.is_empty() {
+            options.iter().collect()
+        } else {
+            unseen
+        };
+        let new_id = candidates[choose(candidates.len()) % candidates.len()].clone();
+        let old = self.page().clone();
+        let story = self.story.clone();
+        let mut page = if let Some(variant) = story.pages.iter().find_map(|entry| match entry {
+            PageEntry::Pool { variants, .. } => variants.iter().find(|v| v.id == new_id),
+            PageEntry::Single(_) => None,
+        }) {
+            let mut page = variant.clone();
+            page.apply_alts(&mut choose);
+            // Pools lead to the pages drawn for this book, and through any encounter spliced in after the old page.
+            let mut detours: HashMap<String, String> = HashMap::new();
+            for next in old.choices.iter().filter_map(|c| c.next.as_deref()) {
+                let is_encounter = story.encounters.iter().any(|pool| {
+                    pool.routes
+                        .iter()
+                        .flat_map(|r| &r.stops)
+                        .flat_map(|s| &s.encounters)
+                        .any(|e| e.id == next)
+                });
+                if is_encounter
+                    && let Some(spliced) = self.pages.iter().find(|p| p.id == next)
+                    && let Some(onward) = spliced.choices.iter().find_map(|c| c.next.clone())
+                {
+                    detours.insert(onward, next.to_owned());
+                }
+            }
+            for choice in &mut page.choices {
+                if let Some(next) = &mut choice.next {
+                    if let Some(PageEntry::Pool { variants, .. }) = story
+                        .pages
+                        .iter()
+                        .find(|e| matches!(e, PageEntry::Pool { id, .. } if id == next))
+                        && let Some(active) = variants
+                            .iter()
+                            .find(|v| self.pages.iter().any(|p| p.id == v.id))
+                    {
+                        *next = active.id.clone();
+                    }
+                    if let Some(detour) = detours.get(next) {
+                        *next = detour.clone();
+                    }
+                }
+            }
+            page
+        } else {
+            let encounter = story
+                .encounters
+                .iter()
+                .flat_map(|pool| &pool.routes)
+                .flat_map(|route| &route.stops)
+                .flat_map(|stop| &stop.encounters)
+                .find(|e| e.id == new_id)
+                .expect("Redraw options come from the story");
+            let mut page = old.clone();
+            page.id = new_id.clone();
+            page.setup = vec![encounter.setup.clone()];
+            let right = page
+                .choices
+                .iter_mut()
+                .find(|c| c.next.is_some())
+                .expect("Encounter pages have one way on");
+            right.line = encounter.say.clone();
+            right.reply = encounter.reply.clone();
+            page.apply_alts(&mut choose);
+            page
+        };
+        let count = page.choices.len();
+        page.choices.rotate_left(choose(count) % count);
+        for choice in self.pages.iter_mut().flat_map(|p| &mut p.choices) {
+            if choice.next.as_deref() == Some(old.id.as_str()) {
+                choice.next = Some(new_id.clone());
+            }
+        }
+        self.pages[self.current] = page;
+        self.forward.clear();
+        self.selected = None;
+        self.seen.insert(new_id);
+        true
+    }
+
+    /// Every page shown so far that was drawn at random; give it back to `with_seen` next time so the draws keep moving on.
+    pub fn seen(&self) -> &HashSet<String> {
+        &self.seen
     }
 
     pub fn navigator_entries(&self, include_variants: bool) -> Vec<NavigatorEntry> {
@@ -2441,9 +2624,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn page_pools_rotate_scenarios_without_repeating_the_previous_run() {
-        let pool_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+    const POOL_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <story version="1.0" id="pool-test" start="leave" outing-hub="hub">
   <meta><title>Pooltest</title></meta>
   <cast protagonist="you" responder="guide" narrator="narrator">
@@ -2498,7 +2679,10 @@ mod tests {
     </pool>
   </pages>
 </story>"#;
-        let story = Story::from_xml(pool_xml).unwrap();
+
+    #[test]
+    fn page_pools_rotate_scenarios_without_repeating_the_previous_run() {
+        let story = Story::from_xml(POOL_XML).unwrap();
         verify_story_graph_and_round_trip(&story);
         let mut book = Book::from_story(Rc::new(story), |_| 0);
         let first_leave = book.page().id.clone();
@@ -2514,6 +2698,111 @@ mod tests {
         assert_eq!(book.page().id, "hub");
         assert!(book.skip());
         assert_ne!(book.page().id, first_return);
+    }
+
+    #[test]
+    fn a_page_drawn_from_a_pool_can_be_drawn_again_and_links_follow_it() {
+        let story = Rc::new(Story::from_xml(POOL_XML).unwrap());
+        let mut book = Book::from_story(story.clone(), |_| 0);
+        assert_eq!(book.page().id, "leave-a");
+        assert!(book.can_redraw());
+        assert!(book.redraw(|_| 0));
+        assert_eq!(book.page().id, "leave-b");
+        assert!(
+            book.can_redraw(),
+            "once every page has been seen, any other one can come back"
+        );
+        assert!(book.skip());
+        assert_eq!(book.page().id, "hub");
+        assert!(!book.can_redraw(), "the hub is not drawn at random");
+        let hub_index = book.current_index();
+        assert!(book.skip());
+        let first_return = book.page().id.clone();
+        assert!(book.redraw(|_| 0));
+        assert_ne!(book.page().id, first_return);
+        assert!(book.go_back());
+        assert_eq!(book.current_index(), hub_index);
+        assert!(book.skip());
+        assert_ne!(
+            book.page().id,
+            first_return,
+            "the hub links to the new page"
+        );
+        assert!(book.skip());
+        assert!(book.finished);
+        assert!(!book.can_redraw());
+
+        // A new session that remembers both openings draws neither as unseen, and can still redraw.
+        let seen = book.seen().clone();
+        assert!(seen.contains("leave-a") && seen.contains("leave-b"));
+        let book = Book::with_seen(story, seen, |_| 1);
+        assert!(book.page().id.starts_with("leave-"));
+    }
+
+    #[test]
+    fn an_encounter_can_be_drawn_again_and_keeps_its_wrong_answers() {
+        let mut book = Book::from_xml(ENGINE_FIXTURE_XML, |_| 0).unwrap();
+        assert!(book.skip());
+        let bakery = book
+            .page()
+            .choices
+            .iter()
+            .find(|choice| choice.next.as_deref() == Some("bakery-door"))
+            .unwrap()
+            .line
+            .swedish
+            .clone();
+        book.answer(&bakery).unwrap();
+        book.continue_story();
+        assert!(!book.can_redraw());
+        assert!(book.skip());
+        assert!(book.can_redraw(), "{} is an encounter", book.page().id);
+        let before = book.page().clone();
+        assert!(book.redraw(|_| 0));
+        let after = book.page().clone();
+        assert_ne!(after.id, before.id);
+        let wrong = |page: &Page| {
+            let mut lines: Vec<_> = page
+                .choices
+                .iter()
+                .filter(|c| c.next.is_none())
+                .map(|c| c.line.swedish.clone())
+                .collect();
+            lines.sort();
+            lines
+        };
+        assert_eq!(wrong(&before), wrong(&after));
+        let onward = |page: &Page| page.choices.iter().find_map(|c| c.next.clone());
+        assert_eq!(onward(&before), onward(&after));
+        assert!(book.go_back());
+        let link = book.page().choices.iter().find_map(|c| c.next.clone());
+        assert!(
+            book.page()
+                .choices
+                .iter()
+                .any(|c| c.next.as_deref() == Some(after.id.as_str())),
+            "{link:?}"
+        );
+    }
+
+    #[test]
+    fn seen_pages_are_saved_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("seen-test-{}", std::process::id()));
+        let file = dir.join("seen").join("story.txt");
+        let seen: HashSet<String> = ["b", "a"].into_iter().map(String::from).collect();
+        save_seen(&file, &seen).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "a
+b
+"
+        );
+        assert_eq!(load_seen(&file), seen);
+        assert!(load_seen(&dir.join("missing.txt")).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+        let story = Story::from_xml(POOL_XML).unwrap();
+        let path = seen_file(&story, Path::new("anything.xml"));
+        assert!(path.is_none_or(|p| p.ends_with("seen/pool-test.txt")));
     }
 
     #[test]

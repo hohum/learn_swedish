@@ -141,6 +141,11 @@ or **Up/Down Arrow** to show or hide the English hints. With **Pause after each
 sentence** on (the default), speech stops at each sentence boundary until you
 press **Right Arrow** for the next sentence. Use **Skip** (`Ctrl+→`) to skip the
 current question without answering. Replay repeats the current page or feedback.
+Some pages are drawn at random, and so are whole little storylines on the way
+out, on the way home and in the middle of an outing. On those pages **Slumpa om ·
+Choose again** swaps the page for another one from the same set. The app
+remembers which drawn pages you have seen, even after you close it, so you get
+every one before any comes back.
 Highlighting uses measured word timings (with anchored fallback across numbers
 and symbols), underscores the matching literal English word(s) when **Show
 English hints** is enabled, and automatically scrolls both the story passage and
@@ -262,8 +267,8 @@ included keyboard voices.
 
 ## Download and run on Windows 11
 
-Download `learn-swedish-0.11.0-windows-x64.zip` from
-[the v0.11.0 release](https://github.com/hohum/learn_swedish/releases/tag/v0.11.0) (the 0.12.0 Windows build follows later).
+Download `learn-swedish-0.13.0-windows-x64.zip` from
+[the v0.13.0 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.0).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
 administrator access, Rust or separate GTK install is needed. Add the Swedish
@@ -296,7 +301,7 @@ Ubuntu releases or ARM devices.
 In the directory containing the download:
 
 ```sh
-sudo apt install ./learn-swedish_0.12.0_ubuntu26.04_amd64.deb
+sudo apt install ./learn-swedish_0.13.0_ubuntu26.04_amd64.deb
 learn-swedish
 ```
 

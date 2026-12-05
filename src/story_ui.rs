@@ -1,6 +1,6 @@
 use crate::speech::Speech;
 use adw::{gio, glib, gtk, prelude::*};
-use learn_swedish::adventure::{Book, Page, page_image};
+use learn_swedish::adventure::{Book, Page, Story, load_seen, page_image, save_seen, seen_file};
 use learn_swedish::lesson::Phrase;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -28,6 +28,7 @@ struct Reader {
     entry: gtk::Entry,
     submit: gtk::Button,
     skip: gtk::Button,
+    redraw: gtk::Button,
     next: gtk::Button,
     status: gtk::Label,
     english: gtk::CheckButton,
@@ -40,6 +41,23 @@ struct Reader {
 
 fn random_index(upper: usize) -> usize {
     glib::random_int_range(0, i32::try_from(upper).expect("Story choices fit in i32")) as usize
+}
+
+/// Where the reader remembers a story's randomly drawn pages between sessions (not in tests).
+fn seen_path(story: &Story, path: &Path) -> Option<PathBuf> {
+    if cfg!(test) {
+        None
+    } else {
+        seen_file(story, path)
+    }
+}
+
+/// Opens a story so its random pages carry on from where the last session left off.
+fn open_book(path: &Path, story: Story) -> Book {
+    let seen = seen_path(&story, path)
+        .map(|file| load_seen(&file))
+        .unwrap_or_default();
+    Book::with_seen(Rc::new(story), seen, random_index)
 }
 
 impl Reader {
@@ -57,7 +75,7 @@ impl Reader {
     }
 
     fn load_file(self: &Rc<Self>, path: &Path) -> Result<(), String> {
-        let book = Book::load_file(path, random_index)?;
+        let book = open_book(path, Story::from_xml_file(path)?);
         self.apply_book(book, Some(path.to_path_buf()));
         Ok(())
     }
@@ -83,6 +101,7 @@ impl Reader {
             self.entry.set_sensitive(false);
             self.submit.set_sensitive(false);
             self.skip.set_sensitive(false);
+            self.redraw.set_visible(false);
             self.next.set_sensitive(false);
             self.replay.set_sensitive(false);
             self.restart.set_sensitive(false);
@@ -124,6 +143,7 @@ impl Reader {
         self.next
             .set_sensitive(!self.speaking.get() && (book.finished || book.selected.is_some()));
         self.skip.set_sensitive(!book.finished);
+        self.redraw.set_visible(book.can_redraw());
         self.replay.set_sensitive(!book.finished);
         self.restart.set_sensitive(true);
     }
@@ -195,7 +215,34 @@ impl Reader {
     }
 
     fn show(self: &Rc<Self>) {
+        self.remember_seen();
         self.render_view(true, true);
+    }
+
+    fn remember_seen(&self) {
+        let borrow = self.book.borrow();
+        let (Some(book), Some(path)) = (borrow.as_ref(), self.story_path.borrow().clone()) else {
+            return;
+        };
+        if let Some(file) = seen_path(book.story(), &path)
+            && let Err(error) = save_seen(&file, book.seen())
+        {
+            eprintln!(
+                "Could not remember the pages seen in {}: {error}",
+                file.display()
+            );
+        }
+    }
+
+    fn redraw(self: &Rc<Self>) {
+        let redrawn = self
+            .book
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|book| book.redraw(random_index));
+        if redrawn {
+            self.show();
+        }
     }
 
     fn render_view(self: &Rc<Self>, reset_choice_scroll: bool, auto_speak: bool) {
@@ -479,9 +526,13 @@ fn build_with_story(
     story_file: Option<&Path>,
 ) -> (adw::ApplicationWindow, Rc<Reader>, Option<String>) {
     let loaded = match story_file {
-        Some(path) => Book::load_file(path, random_index).map(|book| (path.to_path_buf(), book)),
-        None => Book::load_default(random_index),
-    };
+        Some(path) => Story::from_xml_file(path).map(|story| (path.to_path_buf(), story)),
+        None => Story::load_default(),
+    }
+    .map(|(path, story)| {
+        let book = open_book(&path, story);
+        (path, book)
+    });
     let (initial_path, initial_book, startup_error) = match loaded {
         Ok((path, book)) => (Some(path), Some(book), None),
         Err(error) => (None, None, Some(error)),
@@ -608,6 +659,19 @@ fn build_ui(
     picture_space.set_height_request(240);
     let illustration = gtk::Overlay::builder().child(&picture_space).build();
     illustration.add_overlay(&picture);
+    // On the picture, so it takes no room from the answers.
+    let redraw = gtk::Button::builder()
+        .label("Slumpa om · Choose again")
+        .tooltip_text("This page was picked at random. Pick a different one in its place.")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(6)
+        .margin_end(6)
+        .visible(false)
+        .build();
+    redraw.add_css_class("osd");
+    redraw.set_cursor_from_name(Some("default"));
+    illustration.add_overlay(&redraw);
     illustration.set_tooltip_text(Some("Click to enlarge the picture"));
     illustration.set_cursor_from_name(Some("zoom-in"));
     let enlarged = gtk::Picture::new();
@@ -619,7 +683,19 @@ fn build_ui(
     enlarge.connect_released(glib::clone!(
         #[weak]
         enlarged,
-        move |_, _, _, _| enlarged.set_visible(true)
+        move |gesture, _, x, y| {
+            // A click on Choose again is not a click on the picture.
+            let on_button = gesture
+                .widget()
+                .and_then(|widget| widget.pick(x, y, gtk::PickFlags::DEFAULT))
+                .is_some_and(|widget| {
+                    widget.is::<gtk::Button>()
+                        || widget.ancestor(gtk::Button::static_type()).is_some()
+                });
+            if !on_button {
+                enlarged.set_visible(true);
+            }
+        }
     ));
     illustration.add_controller(enlarge);
     let close_enlarged = gtk::GestureClick::new();
@@ -754,6 +830,7 @@ fn build_ui(
         entry,
         submit,
         skip,
+        redraw,
         next,
         status,
         english,
@@ -949,6 +1026,11 @@ fn build_ui(
         #[weak]
         reader,
         move |_| reader.skip()
+    ));
+    reader.redraw.connect_clicked(glib::clone!(
+        #[weak]
+        reader,
+        move |_| reader.redraw()
     ));
     reader.pause_sentences.connect_toggled(glib::clone!(
         #[weak]
@@ -1557,6 +1639,27 @@ print("ok")
         default_win.width(),
         default_win.height()
     );
+    // The first page is drawn at random, so it can be drawn again.
+    let first_page = default_reader
+        .book
+        .borrow()
+        .as_ref()
+        .unwrap()
+        .page()
+        .id
+        .clone();
+    assert!(default_reader.redraw.is_visible());
+    default_reader.redraw.emit_clicked();
+    let redrawn_page = default_reader
+        .book
+        .borrow()
+        .as_ref()
+        .unwrap()
+        .page()
+        .id
+        .clone();
+    assert_ne!(first_page, redrawn_page);
+    assert!(!default_reader.enlarged.is_visible());
     for (name, widget) in [
         ("entry", default_reader.entry.upcast_ref::<gtk::Widget>()),
         ("skip", default_reader.skip.upcast_ref()),

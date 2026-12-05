@@ -217,6 +217,9 @@ stories/
 ### `<page>` and `<pool>` Structure & Rules
 
 - `<pool id="...">` *(optional wrapper inside `<pages>`)*: Groups one or more alternative `<page>` elements under a shared logical `id` (for example, randomized leaving-home or returning-home scenarios). On each playthrough, one `<page>` not shown in the immediately preceding run is selected, its choices are rotated randomly, and any `start`, `outing-hub`, `<choice next="...">`, or `<stop>` targeting the `<pool id>` resolves to the chosen `<page>`.
+  - A pool page can start a whole little storyline: its choices may lead to ordinary pages that are only reached from it, which later rejoin the story. Write a pool as a list of different storylines, not only different single pages.
+  - On a page drawn from a pool, or an encounter drawn for a `<stop>`, the reader shows **Slumpa om · Choose again**, which swaps it for another page from the same pool or stop (preferring ones not seen yet). Links into the page follow the swap.
+  - The reader remembers which drawn pages a player has seen, between sessions, in `learn-swedish/seen/<story id>.txt` in the per-user data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or `~/.local/share` elsewhere), so every page of a pool comes up before any repeats.
 - `id` *(required)*: Unique identifier across all `<page>`, `<pool>`, and `<encounter>` elements. Reserved value `"done"` MUST NOT be used.
 - `scene` *(required)*: Name of the page's image in the story's image folder (see section 7).
 - `<title>` *(required)*: Page heading (spoken first when reading the page aloud; `actor` defaults to `cast/@narrator`).
