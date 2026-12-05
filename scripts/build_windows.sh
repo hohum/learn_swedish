@@ -104,9 +104,8 @@ mkdir "$work/speech"
 "$system32/tar.exe" -xzf "$(cygpath -w "$speech")" -C "$(cygpath -w "$work/speech")" speech/azure-release-v0.2.0
 mkdir "$bundle/speech"
 mv "$work/speech/speech/azure-release-v0.2.0" "$bundle/speech/azure-sv-SE-SofieNeural"
-mkdir -p "$bundle/stories" "$bundle/docs"
-cp -R stories/. "$bundle/stories/"
-rm -rf -- "$bundle"/stories/*/local # private pictures
+# Stories are not part of the engine: they ship as story packs (scripts/build_story_pack.py).
+mkdir -p "$bundle/docs"
 cp docs/story-xml-spec.md "$bundle/docs/"
 
 (cd "$work" && zip -q -r "$name.zip" "$name")

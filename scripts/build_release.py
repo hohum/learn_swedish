@@ -38,16 +38,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="learn-swedish-release-") as temporary:
         staging = Path(temporary)
         binary = root / "target/release/learn-swedish"
-        story_files = sorted(
-            path.relative_to(root / "stories")
-            for path in (root / "stories").rglob("*")
-            if path.is_file() and path.suffix in {".xml", ".xsd", ".png", ".jpg", ".jpeg"}
-            and path.parent.name != "local"  # private pictures
-        )
         package = staging / "debian"
         for directory in [
             "DEBIAN", "usr/bin", "usr/share/applications",
-            "usr/share/doc/learn-swedish", "usr/share/learn-swedish/stories",
+            "usr/share/doc/learn-swedish", "usr/share/learn-swedish",
         ]:
             (package / directory).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(binary, package / "usr/bin/learn-swedish")
@@ -66,10 +60,7 @@ def main() -> None:
             root / "scripts/requirements-azure.txt",
             package / "usr/share/learn-swedish/requirements-azure.txt",
         )
-        for story_file in story_files:
-            target = package / "usr/share/learn-swedish/stories" / story_file
-            target.parent.mkdir(exist_ok=True)
-            shutil.copyfile(root / "stories" / story_file, target)
+        # Stories are not part of the engine: they ship as story packs (scripts/build_story_pack.py).
         voices = package / "usr/share/learn-swedish/speech/azure-sv-SE-SofieNeural"
         voices.mkdir(parents=True)
         with tarfile.open(speech) as tar:
@@ -93,7 +84,8 @@ def main() -> None:
             "Homepage: https://github.com/hohum/learn_swedish\n"
             "Description: Swedish keyboard and pronunciation practice\n"
             " Native GNOME keyboard practice with bilingual follow-along text.\n"
-            " Includes an illustrated story adventure and offline keyboard voices.\n",
+            " Includes offline keyboard voices. Stories are installed separately\n"
+            " as story packs (Stories > Install story pack...).\n",
             encoding="utf-8",
         )
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(package), str(deb)], check=True)

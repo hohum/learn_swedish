@@ -155,17 +155,35 @@ Azure always play from the local cache.
 Location illustrations are image files kept with the story, in a folder with the
 same name as its XML file: `stories/my-story.xml` uses `stories/my-story/<scene>.png`
 (or `.jpg`). A page can also have its own picture, `<page-id>.jpg`, and a `local/`
-subfolder holds private pictures that git and the release scripts skip. The bundled
-book's AI-generated page pictures are in the release downloads, not in git. Replace or
+subfolder holds private pictures that git and the release scripts skip. The
+book's AI-generated page pictures are in its story pack, not in git. Replace or
 add images there without recompiling; a page whose scene
 has no image is shown without one. Click a picture to enlarge it to the whole
 window; click again or press **Esc** to close it.
+
+### Story packs
+
+The app and its stories are released separately. A story comes as a **story
+pack**, `story-<name>-<release>.zip`, and the same file works on Windows and
+Ubuntu. Download it from the story's
+[GitHub release](https://github.com/hohum/learn_swedish/releases) and choose
+**Stories › Install story pack…** in the story window. Do not unzip it yourself.
+The story is installed for your user, in `%LOCALAPPDATA%\learn-swedish\stories`
+on Windows or `~/.local/share/learn-swedish/stories` on Ubuntu. To update it,
+install the newer pack the same way; your private `local/` pictures are kept.
+The **Stories** menu shows each story's release next to its subtitle.
+
+To make a pack, raise `release="…"` on the story's `<story>` element, then run
+`python scripts/build_story_pack.py`. The pack and its `.sha256` are written to
+`dist`; publish them in a release tagged `story/<name>/<release>`. App releases
+(`vX.Y.Z`) no longer include stories, so a story change never needs a new app
+release, and an app release never re-ships the pictures.
 
 ### Custom XML stories (no recompilation needed)
 
 Story adventure books are plain UTF-8 XML files loaded dynamically at runtime —
 no story text or story filename is compiled into the binary. At startup, the
-reader scans `stories/` for `.xml` books (such as the bundled
+reader scans `stories/` and the installed-stories folders for `.xml` books (such as
 [stories/en-lagom-aventyrlig-lordag.xml](stories/en-lagom-aventyrlig-lordag.xml))
 and loads the first one it finds.
 
@@ -245,15 +263,15 @@ included keyboard voices.
 ## Download and run on Windows 11
 
 Download `learn-swedish-0.11.0-windows-x64.zip` from
-[GitHub Releases](https://github.com/hohum/learn_swedish/releases/latest).
+[the v0.11.0 release](https://github.com/hohum/learn_swedish/releases/tag/v0.11.0) (the 0.12.0 Windows build follows later).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
 administrator access, Rust or separate GTK install is needed. Add the Swedish
 keyboard in Windows language settings and use **Windows+Space** to select it.
-The portable ZIP is not code-signed. It contains everything: the app, the
-illustrated story and the offline voices for **Keyboard practice** (see the Azure
-terms note under Ubuntu below). Only story speech needs more; see **Live
-adventure speech** above.
+The portable ZIP is not code-signed. It contains the app and the offline voices
+for **Keyboard practice** (see the Azure terms note under Ubuntu below). Stories
+are separate downloads; see **Story packs** above. Story speech needs more; see
+**Live adventure speech** above.
 
 ### Build the Windows ZIP
 
@@ -266,8 +284,8 @@ pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugin
 bash scripts/build_windows.sh
 ```
 
-The ZIP is created in `dist`. Page pictures (`stories/<book>/<page-id>.jpg`) are
-included if you have them; copy them from a release download. `THIRD-PARTY.txt` lists its bundled packages.
+The ZIP is created in `dist`. It holds no stories; build those with
+`python scripts/build_story_pack.py`. `THIRD-PARTY.txt` lists its bundled packages.
 
 ## Download and install on Ubuntu 26.04
 
@@ -278,13 +296,14 @@ Ubuntu releases or ARM devices.
 In the directory containing the download:
 
 ```sh
-sudo apt install ./learn-swedish_0.11.0_ubuntu26.04_amd64.deb
+sudo apt install ./learn-swedish_0.12.0_ubuntu26.04_amd64.deb
 learn-swedish
 ```
 
 The package installs runtime dependencies and adds **Swedish Keys** to the app
-launcher. It contains everything: the app, the illustrated story and the offline
-voices for **Keyboard practice**. No Rust compiler is needed.
+launcher. It contains the app and the offline voices for **Keyboard practice**;
+install stories from their story packs (see **Story packs** above). No Rust
+compiler is needed.
 Verify downloads with `sha256sum --ignore-missing -c SHA256SUMS` after downloading
 your chosen files and their checksum file.
 
@@ -590,7 +609,9 @@ without modifying the downloaded model. No engine or model is bundled in this pr
 
 - [src/lesson.rs](src/lesson.rs): curriculum and manual lesson state, with no GUI dependencies.
 - [src/adventure.rs](src/adventure.rs) & [src/adventure/xml.rs](src/adventure/xml.rs): zero-dependency Story XML v1.0 parser, graph/encounter validator, and dynamic book state.
-- [src/story_ui.rs](src/story_ui.rs): Story adventure reader, scene images, and runtime **Open story…** loader.
+- [src/story_ui.rs](src/story_ui.rs): Story adventure reader, scene images, and runtime **Open story…** and **Install story pack…**.
+- [src/story_pack.rs](src/story_pack.rs): story pack installer (uncompressed zip reader with checksum and path checks).
+- [scripts/build_story_pack.py](scripts/build_story_pack.py): builds a story's pack for Windows and Ubuntu.
 - [src/main.rs](src/main.rs): native interface and input handling.
 - [src/speech.rs](src/speech.rs): offline Azure/Piper preparation and asynchronous WAV playback.
 - [src/speech/azure.rs](src/speech/azure.rs): on-demand casting, requests, and session cache.

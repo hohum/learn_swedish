@@ -26,7 +26,8 @@ This document defines the XML format read by the **Swedish Keys** Choose-Your-Ow
 
 | Attribute | Required | Description |
 | --- | --- | --- |
-| `version` | Yes | Format version. Must be `"1.0"`. |
+| `version` | Yes | Story **format** version, currently `"1.0"`. The engine reads any `1.x`; a story with a newer major format (such as `"2.0"`) is refused with a message that it needs a newer Learn Swedish. |
+| `release` | Optional | The story's own version, such as `"2026.12.05"`, shown in the **Stories** menu and in story pack names. Raise it whenever the story text or its pictures change; it is independent of the app's version. |
 | `id` | Optional | Machine-readable story identifier (non-empty ASCII/UTF-8 slug). |
 | `xml:lang` | Optional | Language tag (typically `"sv"`). |
 | `start` | Optional | ID of the starting `<page>`. Defaults to the first `<page>` in `<pages>`. |
@@ -309,7 +310,7 @@ Stories that want fresh replayability on each run can define `<encounters>`. On 
 
 When loading any XML file, the story engine validates all of the following before replacing the active story:
 
-1. **Version & metadata:** `<story version="1.0">` and non-empty `<meta><title>`.
+1. **Version & metadata:** `<story version="1.x">` (format major version 1) and non-empty `<meta><title>`.
 2. **Valid cast references:** Every explicit or defaulted `actor` ID on any line, title, question, choice, distractor, or encounter MUST exist in `<cast>`, and every voice in `voices` MUST be one of `mattias`, `sofie`, or `hillevi`.
 3. **Unique IDs:** Every `<page id>` and `<encounter id>` MUST be non-empty, unique across the entire document, and not equal to `"done"`.
 4. **Choice rules:** Every `<page>` MUST have 2 to 8 choices, at least one choice with `next` set, and distinct normalized `<say><sv>` strings (case-insensitive, ignoring trailing `.`, `!`, `?`) so typed Swedish answers are unambiguous.

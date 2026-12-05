@@ -207,6 +207,8 @@ pub enum PageEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Story {
     pub id: Option<String>,
+    /// The story's own version, such as `2026.12.05`, from `release="…"`; independent of the format version.
+    pub release: Option<String>,
     pub lang: Option<String>,
     pub title: String,
     pub subtitle: String,
@@ -241,6 +243,25 @@ fn voice_short_name(voice: Voice) -> &'static str {
     }
 }
 
+/// The story format this engine reads: any `1.x`. A newer major format needs a newer engine.
+pub const STORY_FORMAT_MAJOR: u32 = 1;
+
+fn check_format_version(version: &str) -> Result<(), String> {
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|m| m.trim().parse::<u32>().ok());
+    match major {
+        Some(STORY_FORMAT_MAJOR) => Ok(()),
+        Some(major) if major > STORY_FORMAT_MAJOR => Err(format!(
+            "This story uses story format {version}, which needs a newer version of Learn Swedish              (this version reads format {STORY_FORMAT_MAJOR}.x)"
+        )),
+        _ => Err(format!(
+            "Unsupported story format version {version:?}; expected {STORY_FORMAT_MAJOR}.x"
+        )),
+    }
+}
+
 impl Story {
     pub fn load_default() -> Result<(PathBuf, Self), String> {
         let path = default_story_path()?;
@@ -260,14 +281,21 @@ impl Story {
         if root.name != "story" {
             return Err(format!("Expected root <story>, found <{}>", root.name));
         }
-        root.check_allowed_attrs(&["version", "id", "start", "outing-hub", "xml:lang"])?;
+        root.check_allowed_attrs(&[
+            "version",
+            "release",
+            "id",
+            "start",
+            "outing-hub",
+            "xml:lang",
+        ])?;
         root.check_allowed_children(&["meta", "cast", "ending", "pages", "encounters"])?;
-        let version = root.required_attr("version")?;
-        if version != "1.0" {
-            return Err(format!(
-                "Unsupported story XML version {version:?}; expected \"1.0\""
-            ));
-        }
+        check_format_version(root.required_attr("version")?)?;
+        let release = root
+            .attr("release")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         let id = root
             .attr("id")
             .map(str::trim)
@@ -673,6 +701,7 @@ impl Story {
 
         let story = Self {
             id,
+            release,
             lang,
             title,
             subtitle,
@@ -944,6 +973,9 @@ impl Story {
         if let Some(lang) = &self.lang {
             write!(out, " xml:lang=\"{}\"", escape_attr(lang)).unwrap();
         }
+        if let Some(release) = &self.release {
+            write!(out, " release=\"{}\"", escape_attr(release)).unwrap();
+        }
         if let Some(id) = &self.id {
             write!(out, " id=\"{}\"", escape_attr(id)).unwrap();
         }
@@ -1180,6 +1212,24 @@ fn write_line(out: &mut String, indent: &str, tag: &str, line: &Line, omit_actor
     writeln!(out, "{indent}</{tag}>").unwrap();
 }
 
+/// Where Install story pack… puts stories: a per-user folder that story_search_dirs() always searches.
+pub fn user_story_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        return Some(PathBuf::from(local).join("learn-swedish").join("stories"));
+    }
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+        return Some(PathBuf::from(xdg).join("learn-swedish").join("stories"));
+    }
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("learn-swedish")
+            .join("stories")
+    })
+}
+
 pub fn story_search_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![PathBuf::from("stories")];
     if let Ok(exe) = std::env::current_exe()
@@ -1244,6 +1294,7 @@ pub struct CatalogEntry {
     pub path: PathBuf,
     pub title: String,
     pub subtitle: String,
+    pub release: Option<String>,
 }
 
 pub fn discover_catalog() -> Vec<CatalogEntry> {
@@ -1255,6 +1306,7 @@ pub fn discover_catalog() -> Vec<CatalogEntry> {
                 path,
                 title: story.title,
                 subtitle: story.subtitle,
+                release: story.release,
             })
         })
         .collect()
@@ -1272,7 +1324,7 @@ pub fn default_story_path() -> Result<PathBuf, String> {
         ));
     }
     available_story_files().into_iter().next().ok_or_else(|| {
-        "No story XML files found in stories/. Use Open story… to select an XML file.".into()
+        "No stories are installed yet. Use Stories › Install story pack… to add one.".into()
     })
 }
 

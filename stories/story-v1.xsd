@@ -241,6 +241,7 @@
         </xs:element>
       </xs:sequence>
       <xs:attribute name="version" type="NonEmptyString" use="required"/>
+      <xs:attribute name="release" type="NonEmptyString" use="optional"/>
       <xs:attribute name="id" type="NonEmptyString" use="optional"/>
       <xs:attribute name="start" type="NonEmptyString" use="optional"/>
       <xs:attribute name="outing-hub" type="NonEmptyString" use="optional"/>

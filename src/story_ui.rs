@@ -1161,11 +1161,15 @@ fn populate_stories_popover(
             active == &candidate
         });
         let prefix = if is_active { "✓ " } else { "   " };
+        let subtitle = match &entry.release {
+            Some(release) => format!("{} · {release}", entry.subtitle),
+            None => entry.subtitle.clone(),
+        };
         let markup = format!(
             "<b>{}{}</b>\n<span size=\"small\" alpha=\"75%\">{}</span>",
             prefix,
             glib::markup_escape_text(&entry.title),
-            glib::markup_escape_text(&entry.subtitle)
+            glib::markup_escape_text(&subtitle)
         );
         let label = gtk::Label::new(None);
         label.set_markup(&markup);
@@ -1207,6 +1211,87 @@ fn populate_stories_popover(
         }
     ));
     list.append(&browse);
+    let install_label = gtk::Label::new(Some("Install story pack…"));
+    install_label.set_xalign(0.0);
+    let install = gtk::Button::builder().child(&install_label).build();
+    install.add_css_class("flat");
+    install.set_tooltip_text(Some(
+        "Add or update a story from its .zip story pack (the same file on Windows and Ubuntu)",
+    ));
+    install.connect_clicked(glib::clone!(
+        #[weak]
+        popover,
+        #[weak]
+        reader,
+        #[weak]
+        window,
+        move |_| {
+            popover.popdown();
+            prompt_install_pack(&reader, &window);
+        }
+    ));
+    list.append(&install);
+}
+
+fn prompt_install_pack(reader: &Rc<Reader>, window: &adw::ApplicationWindow) {
+    let Some(stories_dir) = learn_swedish::adventure::user_story_dir() else {
+        reader
+            .status
+            .set_label("Could not find your user data folder to install stories into.");
+        return;
+    };
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("Story packs (*.zip)"));
+    filter.add_pattern("*.zip");
+    filter.add_pattern("*.ZIP");
+    let dialog = gtk::FileChooserNative::new(
+        Some("Install Story Pack"),
+        Some(window),
+        gtk::FileChooserAction::Open,
+        Some("Install"),
+        Some("Cancel"),
+    );
+    dialog.set_modal(true);
+    dialog.add_filter(&filter);
+    let keep_alive = Rc::new(RefCell::new(Some(dialog.clone())));
+    dialog.connect_response(glib::clone!(
+        #[weak]
+        reader,
+        move |dialog, response| {
+            let _held = keep_alive.borrow_mut().take();
+            let selected = (response == gtk::ResponseType::Accept)
+                .then(|| dialog.file())
+                .flatten()
+                .and_then(|file| file.path());
+            dialog.destroy();
+            let Some(pack) = selected else {
+                return;
+            };
+            match learn_swedish::story_pack::install(&pack, &stories_dir) {
+                Ok(installed) => {
+                    let version = installed.release.as_deref().unwrap_or("no version");
+                    let message = match &installed.replaced {
+                        Some(old) => format!(
+                            "Updated “{}” from {} to {version} ({} pictures).",
+                            installed.title,
+                            old.as_deref().unwrap_or("an unversioned copy"),
+                            installed.pictures
+                        ),
+                        None => format!(
+                            "Installed “{}” {version} ({} pictures).",
+                            installed.title, installed.pictures
+                        ),
+                    };
+                    match reader.load_file(&installed.xml_path) {
+                        Ok(()) => reader.status.set_label(&message),
+                        Err(error) => reader.status.set_label(&format!("{message} {error}")),
+                    }
+                }
+                Err(error) => reader.status.set_label(&error),
+            }
+        }
+    ));
+    dialog.show();
 }
 
 fn prompt_open_story(reader: &Rc<Reader>, window: &adw::ApplicationWindow) {
