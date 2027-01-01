@@ -1,0 +1,65 @@
+# S3-compatible object storage for your own project, for practice only (the keys are public in this file).
+#   oc apply -f cluster/storage.yaml
+# Connection details:  endpoint http://storage:8333   region us-east-1   access key lab-access   secret key lab-secret
+apiVersion: v1
+kind: Secret
+metadata:
+  name: storage-config
+stringData:
+  s3.json: |
+    {"identities": [{"name": "lab", "credentials": [{"accessKey": "lab-access", "secretKey": "lab-secret"}],
+                     "actions": ["Admin", "Read", "Write", "List", "Tagging"]}]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: storage-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # the volume can only be used by one pod at a time
+  selector:
+    matchLabels: {app: storage}
+  template:
+    metadata:
+      labels: {app: storage}
+    spec:
+      containers:
+        - name: seaweedfs
+          image: docker.io/chrislusf/seaweedfs:4.60
+          command: [weed]
+          args: [server, -dir=/data, -ip.bind=0.0.0.0, -s3, -s3.port=8333, -s3.config=/config/s3.json, -master.volumeSizeLimitMB=100]
+          ports:
+            - containerPort: 8333
+          readinessProbe:
+            tcpSocket: {port: 8333}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: storage-data}
+        - name: config
+          secret: {secretName: storage-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+spec:
+  selector: {app: storage}
+  ports:
+    - port: 8333

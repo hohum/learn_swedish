@@ -1,0 +1,5 @@
+# Day 2. A workbench image with the packages the team needs.
+# Replace the FROM line with the image your OpenShift AI uses: the address is under Builds > ImageStreams in the console.
+FROM quay.io/modh/odh-pytorch-notebook:latest
+USER 1001
+RUN pip install --no-cache-dir scikit-learn==1.7.2 skl2onnx==1.21.0

@@ -1,0 +1,31 @@
+# Day 1. Two pods behind one address.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: hello}
+  template:
+    metadata:
+      labels: {app: hello}
+    spec:
+      containers:
+        - name: web
+          image: registry.access.redhat.com/ubi9/python-312:latest
+          command: [python, -m, http.server, "8080", --directory, /tmp]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello
+spec:
+  selector: {app: hello}
+  ports:
+    - port: 8080

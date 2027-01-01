@@ -1,0 +1,20 @@
+# Day 1. This deployment never gets a running pod. Find out why without reading this file closely.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broken-image
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: broken-image}
+  template:
+    metadata:
+      labels: {app: broken-image}
+    spec:
+      containers:
+        - name: web
+          image: registry.access.redhat.com/ubi9/python-312:lagom
+          command: [python, -m, http.server, "8080", --directory, /tmp]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}

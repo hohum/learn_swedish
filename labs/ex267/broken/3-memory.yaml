@@ -1,0 +1,20 @@
+# Day 5. The container starts, works for a moment and is killed, again and again.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broken-memory
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: broken-memory}
+  template:
+    metadata:
+      labels: {app: broken-memory}
+    spec:
+      containers:
+        - name: cache
+          image: registry.access.redhat.com/ubi9/python-312:latest
+          command: [python, -c, "import time; cache = bytearray(300 * 1024 * 1024); print('cache ready', flush=True); time.sleep(10**6)"]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}

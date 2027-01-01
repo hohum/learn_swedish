@@ -1,0 +1,46 @@
+# Day 4. NeMo Guardrails in front of the model in llm-vllm.yaml: no e-mail addresses in, no names out.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nemo-config
+data:
+  config.yaml: |
+    models:
+      - type: main
+        engine: openai
+        parameters:
+          openai_api_base: "http://llm-predictor:8080/v1"
+          model_name: "llm"
+    rails:
+      config:
+        sensitive_data_detection:
+          input:
+            entities: [EMAIL_ADDRESS]
+          output:
+            entities: [PERSON]
+      input:
+        flows: [detect sensitive data on input]
+      output:
+        flows: [detect sensitive data on output]
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-token-secret
+stringData:
+  token: none   # a real token if your model needs one
+---
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: NemoGuardrails
+metadata:
+  name: nemo-guardrails
+  annotations:
+    security.opendatahub.io/enable-auth: "true"
+spec:
+  nemoConfigs:
+    - name: nemo-config
+      configMaps: [nemo-config]
+  env:
+    - name: OPENAI_API_KEY
+      valueFrom:
+        secretKeyRef: {name: api-token-secret, key: token}

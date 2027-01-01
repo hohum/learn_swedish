@@ -1,0 +1,24 @@
+# Day 2. The scikit-learn model on MLServer. The dashboard makes the same kind of object for you.
+# The runtime name must be one that exists in your project:  oc get servingruntimes
+# The key must be the name of your connection:               oc get secrets
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: buns
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    model:
+      runtime: mlserver
+      modelFormat:
+        name: sklearn
+      storage:
+        key: models
+        path: buns/
+      env:
+        - {name: MLSERVER_MODEL_IMPLEMENTATION, value: mlserver_sklearn.SKLearnModel}
+        - {name: MLSERVER_MODEL_URI, value: /mnt/models/model.joblib}
+      resources:
+        requests: {cpu: 100m, memory: 512Mi}
+        limits: {cpu: "1", memory: 2Gi}

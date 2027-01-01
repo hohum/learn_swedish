@@ -51,7 +51,7 @@ def build(story: Path, output: Path) -> Path:
                 raise
             time.sleep(1)
     digest = hashlib.sha256(pack.read_bytes()).hexdigest()
-    pack.with_name(pack.name + ".sha256").write_text(f"{digest}  {pack.name}\n", encoding="ascii")
+    pack.with_name(pack.name + ".sha256").write_text(f"{digest}  {pack.name}\n", encoding="ascii", newline="\n")
     size = pack.stat().st_size / 2**20
     print(f"Built {pack.relative_to(ROOT)}: {len(pictures)} pictures, {size:.0f} MB")
     return pack

@@ -1,0 +1,22 @@
+# Day 5. The model never becomes ready. Use the same runtime name and connection as in cluster/buns-mlserver.yaml.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: broken-model
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    model:
+      runtime: mlserver
+      modelFormat:
+        name: sklearn
+      storage:
+        key: models
+        path: bun/
+      env:
+        - {name: MLSERVER_MODEL_IMPLEMENTATION, value: mlserver_sklearn.SKLearnModel}
+        - {name: MLSERVER_MODEL_URI, value: /mnt/models/model.joblib}
+      resources:
+        requests: {cpu: 100m, memory: 512Mi}
+        limits: {cpu: "1", memory: 2Gi}

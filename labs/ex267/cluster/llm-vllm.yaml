@@ -1,0 +1,23 @@
+# Day 3. A small language model on vLLM. Needs a cluster with an NVIDIA GPU.
+# Change the numbers under args and watch what happens to memory and speed.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: llm
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    model:
+      runtime: vllm
+      modelFormat:
+        name: vLLM
+      storageUri: hf://Qwen/Qwen2.5-0.5B-Instruct
+      args:
+        - --max-model-len=4096          # the longest conversation, in tokens
+        - --max-num-seqs=16             # how many requests run at the same time
+        - --gpu-memory-utilization=0.8  # the share of the card that vLLM may use
+        - --tensor-parallel-size=1      # the number of GPUs that share the model
+      resources:
+        requests: {cpu: "1", memory: 4Gi, nvidia.com/gpu: "1"}
+        limits: {cpu: "4", memory: 8Gi, nvidia.com/gpu: "1"}

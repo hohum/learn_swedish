@@ -1,0 +1,15 @@
+# Day 3. TrustyAI for a project with predictive models. Do not put it in the same project as a language model.
+apiVersion: trustyai.opendatahub.io/v1
+kind: TrustyAIService
+metadata:
+  name: trustyai-service
+spec:
+  storage:
+    format: PVC
+    folder: /inputs
+    size: 1Gi
+  data:
+    filename: data.csv
+    format: CSV
+  metrics:
+    schedule: 5s

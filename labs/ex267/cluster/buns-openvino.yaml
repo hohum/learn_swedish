@@ -1,0 +1,19 @@
+# Day 2. The same model in ONNX form on OpenVINO. The folder must hold a numbered version: buns-onnx/1/model.onnx
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: buns-onnx
+  annotations:
+    serving.kserve.io/deploymentMode: RawDeployment
+spec:
+  predictor:
+    model:
+      runtime: kserve-ovms
+      modelFormat:
+        name: onnx
+      storage:
+        key: models
+        path: buns-onnx/
+      resources:
+        requests: {cpu: 100m, memory: 500Mi}
+        limits: {cpu: "1", memory: 2Gi}

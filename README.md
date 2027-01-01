@@ -166,6 +166,37 @@ add images there without recompiling; a page whose scene
 has no image is shown without one. Click a picture to enlarge it to the whole
 window; click again or press **Esc** to close it.
 
+### A second story: the working week
+
+**En lagom intelligent arbetsvecka** ("A moderately intelligent working week") teaches
+workplace Swedish and OpenShift AI together. You start at an invented company in
+Gothenburg, where your wife is your instructor. Choose it from the **Stories** menu.
+Pick one day, or carry on from Monday to Friday:
+
+- **Monday:** pods, services, routes, limits, permissions and pods that will not start.
+- **Tuesday:** workbenches, connections, images, model formats, serving runtimes,
+  deployment modes, tokens and health checks.
+- **Wednesday:** how a language model works, the KV cache, context, batching, several GPUs,
+  compression, evaluation, drift and bias.
+- **Thursday:** pipelines, experiments, simple apps, RAG, agents with MCP tools, guardrails
+  and streaming.
+- **Friday:** a troubleshooting mock exam, without help from your wife.
+
+One project runs through the week: Fatima's forecast of how many buns the office needs. Your
+wife explains each idea with something from everyday life, then asks what would happen if
+you changed it, and says why a wrong answer is wrong. From Tuesday, each day opens with a quiz
+about the days before, drawn at random, and every day ends with a recap. Turn on
+**Show English hints** the first time through: a new idea in a new language is twice the work.
+In between come fika, the wrong coffee mug, *du*, consensus meetings, the union, *vab*, pea soup
+on Thursday and very restrained praise. The story has 112 pages.
+
+The questions follow the topics of Red Hat's
+[EX267 objectives](https://www.redhat.com/en/services/training/ex267-red-hat-certified-developer-in-ai)
+as published on 1 January 2027 (OpenShift AI 3.5). The story teaches the ideas; the exam is
+hands-on. So each day also has a lab, with setup instructions, starter files, broken things to
+mend and a script that checks your work: start with [labs/ex267](labs/ex267/README.md).
+This is unofficial and not affiliated with Red Hat.
+
 ### Story packs
 
 The app and its stories are released separately. A story comes as a **story
@@ -622,6 +653,7 @@ without modifying the downloaded model. No engine or model is bundled in this pr
 - [src/speech/azure.rs](src/speech/azure.rs): on-demand casting, requests, and session cache.
 - [stories/en-lagom-aventyrlig-lordag.xml](stories/en-lagom-aventyrlig-lordag.xml) & [stories/story-v1.xsd](stories/story-v1.xsd): exported choose-your-own-adventure book and W3C XML Schema.
 - [stories/en-lagom-aventyrlig-lordag/](stories/en-lagom-aventyrlig-lordag/): that book's scene images.
+- [stories/en-lagom-intelligent-arbetsvecka.xml](stories/en-lagom-intelligent-arbetsvecka.xml) & [its scene images](stories/en-lagom-intelligent-arbetsvecka/): the working week and OpenShift AI book.
 - [docs/story-xml-spec.md](docs/story-xml-spec.md): Module 2 Story XML v1.0 specification and minimal example.
 - [scripts/live_azure_speech.py](scripts/live_azure_speech.py): multi-voice Azure synthesis and timing extraction.
 - [scripts/prepare_speech.py](scripts/prepare_speech.py): full-phrase neural audio and measured word timings; embedded into the Rust preparation command.

@@ -1,0 +1,17 @@
+# Day 3. An evaluation job against the model in llm-vllm.yaml. `limit` keeps practice short; leave it out for real results.
+apiVersion: trustyai.opendatahub.io/v1alpha1
+kind: LMEvalJob
+metadata:
+  name: llm-quality
+spec:
+  model: local-completions
+  modelArgs:
+    - {name: model, value: llm}
+    - {name: base_url, value: "http://llm-predictor:8080/v1/completions"}
+    - {name: num_concurrent, value: "4"}
+    - {name: tokenized_requests, value: "false"}
+    - {name: tokenizer, value: Qwen/Qwen2.5-0.5B-Instruct}
+  taskList:
+    taskNames: [arc_easy]
+  limit: "50"
+  logSamples: true

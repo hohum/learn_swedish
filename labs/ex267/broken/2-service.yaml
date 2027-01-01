@@ -1,0 +1,29 @@
+# Day 1. The pods run, but nobody can reach them through the service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broken-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: broken-service}
+  template:
+    metadata:
+      labels: {app: broken-service}
+    spec:
+      containers:
+        - name: web
+          image: registry.access.redhat.com/ubi9/python-312:latest
+          command: [python, -m, http.server, "8080", --directory, /tmp]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-service
+spec:
+  selector: {app: broken-servise}
+  ports:
+    - port: 8080

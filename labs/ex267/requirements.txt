@@ -1,0 +1,14 @@
+# Tested together on Python 3.12, 1 January 2027.
+scikit-learn==1.7.2
+joblib==1.6.0
+scipy==1.18.1
+skl2onnx==1.21.0
+onnxruntime==1.32.0
+mlserver==1.7.1
+mlserver-sklearn==1.7.1
+kfp==2.18.3
+openai==3.77.0
+mcp==1.30.0
+requests==2.34.2
+pyyaml==6.0.5
+boto3==1.45.11
