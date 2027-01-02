@@ -1,11 +1,14 @@
 ; Per-user Windows installer for the bundle staged by scripts/build_windows.sh.
-; ISCC /DAppVersion=<version> /DBundleDir=<bundle> /DOutputDir=<dist> /DOutputBaseFilename=<name> learn-swedish.iss
+; ISCC /DAppVersion=<version> /DBundleDir=<bundle> /DLicenseFile=<txt> /DOutputDir=<dist> /DOutputBaseFilename=<name> learn-swedish.iss
 
 #ifndef AppVersion
   #error Define AppVersion
 #endif
 #ifndef BundleDir
   #error Define BundleDir
+#endif
+#ifndef LicenseFile
+  #error Define LicenseFile
 #endif
 
 [Setup]
@@ -34,6 +37,7 @@ LZMAUseSeparateProcess=yes
 SourceDir={#BundleDir}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
+LicenseFile={#LicenseFile}
 UninstallDisplayName=Learn Swedish
 UninstallDisplayIcon={app}\bin\learn-swedish.exe
 
@@ -49,6 +53,7 @@ Type: filesandordirs; Name: "{app}\share"
 Type: filesandordirs; Name: "{app}\licenses"
 Type: filesandordirs; Name: "{app}\speech"
 Type: filesandordirs; Name: "{app}\docs"
+Type: filesandordirs; Name: "{app}\python"
 
 [Files]
 Source: "*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

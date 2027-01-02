@@ -263,7 +263,8 @@ included keyboard voices.
        or `australiaeast` (not the full endpoint URL).
      - **KEY 1** — your Azure Speech API key.
 
-2. **Install the Python Azure Speech SDK once:**
+2. **Install the Python Azure Speech SDK once** (not needed with the Windows
+   installer, which includes Python and the SDK):
    - **Ubuntu or WSL** (if you already set up `azure-env` for keyboard speech,
      the app finds it automatically):
      ```sh
@@ -271,7 +272,7 @@ included keyboard voices.
      python3 -m venv "$azure_env"
      "$azure_env/bin/python" -m pip install azure-cognitiveservices-speech==1.53.0
      ```
-   - **Windows 11** (install [Python for Windows](https://www.python.org/downloads/windows/),
+   - **Windows 11 built from source** (install [Python for Windows](https://www.python.org/downloads/windows/),
      then run once in PowerShell):
      ```powershell
      $azureEnv = Join-Path $env:LOCALAPPDATA 'learn-swedish\azure-env'
@@ -279,7 +280,8 @@ included keyboard voices.
      & (Join-Path $azureEnv 'Scripts\python.exe') -m pip install azure-cognitiveservices-speech==1.53.0
      ```
    - Set `AZURE_SPEECH_PYTHON` to the full path of your Python executable if you
-     keep the SDK in a different environment.
+     keep the SDK in a different environment; this also overrides the Python
+     bundled with the Windows installer.
 
 3. **Add your Azure key in the app:**
    - Open **Välj ditt eget äventyr / Choose your own adventure**, click **Azure
@@ -299,34 +301,40 @@ included keyboard voices.
 
 ## Download and install on Windows 11
 
-Download `learn-swedish-0.13.2-windows-x64-setup.exe` from
-[the v0.13.2 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.2)
+Download `learn-swedish-0.13.3-windows-x64-setup.exe` from
+[the v0.13.3 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.3)
 and run it. It installs for your account only, into
 `%LOCALAPPDATA%\Programs\Learn Swedish`, and adds **Learn Swedish** to the
-Start menu. No WSL, administrator access, Rust or separate GTK install is
-needed. Running a newer installer upgrades in place; remove the app from
+Start menu. No WSL, administrator access, Rust, Python or separate GTK install
+is needed. Running a newer installer upgrades in place; remove the app from
 **Settings › Apps › Installed apps**. Your stories, saved Azure key and speech
 cache in `%LOCALAPPDATA%\learn-swedish` are kept on upgrade and uninstall.
 Add the Swedish keyboard in Windows language settings and use **Windows+Space**
 to select it. The installer is not code-signed, so SmartScreen may ask you to
-choose **More info › Run anyway**. It contains the app and the offline voices
-for **Keyboard practice** (see the Azure terms note under Ubuntu below). Stories
-are separate downloads; see **Story packs** above. Story speech needs more; see
-**Live adventure speech** above.
+choose **More info › Run anyway**. It contains the app, the offline voices
+for **Keyboard practice** (see the Azure terms note under Ubuntu below), and a
+private Python with the Azure Speech SDK for story read-aloud. Stories are
+separate downloads; see **Story packs** above. Story read-aloud still needs
+your own Azure key; see **Live adventure speech** above.
 
 ### Build the Windows installer
 
 Install [Inno Setup](https://jrsoftware.org/isdl.php) 6 or 7 (the per-user
-install is fine; set `ISCC` to `ISCC.exe`'s path if it is elsewhere), then run
-these commands in **MSYS2 UCRT64** on Windows:
+install is fine; set `ISCC` to `ISCC.exe`'s path if it is elsewhere) and the
+[Visual C++ x64 runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist),
+whose DLLs the build ships next to the bundled Python. Then run these commands
+in **MSYS2 UCRT64** on Windows:
 
 ```sh
 mkdir -p dist
 [ -f dist/learn-swedish-speech-0.2.0.tar.gz ] || curl -L -o dist/learn-swedish-speech-0.2.0.tar.gz https://github.com/hohum/learn_swedish/releases/download/v0.2.0/learn-swedish-speech-0.2.0.tar.gz
-pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugins-base,gst-plugins-good}
+pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugins-base,gst-plugins-good,python-pip}
 bash scripts/build_windows.sh
 ```
 
+The build downloads the pinned Python embeddable package into `dist` and adds
+the Speech SDK from the hash-locked
+[scripts/requirements-azure-windows.txt](scripts/requirements-azure-windows.txt).
 The installer is created in `dist`. It holds no stories; build those with
 `python scripts/build_story_pack.py`. `THIRD-PARTY.txt` lists its bundled packages.
 

@@ -625,6 +625,14 @@ fn python_executable() -> PathBuf {
     if let Some(executable) = std::env::var_os("AZURE_SPEECH_PYTHON") {
         return executable.into();
     }
+    // The Windows installer ships Python and the Speech SDK in <install>\python.
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bundle) = exe.parent().and_then(Path::parent)
+        && bundle.join("python/python.exe").is_file()
+    {
+        return bundle.join("python/python.exe");
+    }
     let data = glib::user_data_dir().join("learn-swedish");
     #[cfg(windows)]
     let candidates = [
