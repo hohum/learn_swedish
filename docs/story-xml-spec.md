@@ -87,7 +87,7 @@ At least one `<actor>` MUST be defined, and all `id` values MUST be unique.
 | --- | --- | --- |
 | `id` | Yes | Unique identifier referenced by `actor="..."` on lines, titles, questions, choices, and replies. |
 | `label` | Yes | Display label shown before spoken lines in the transcript (e.g. `"Din fru"`, `"Du"`, `"Berättaren"`). |
-| `role` | Optional | `"lead"` or `"guest"` (default `"guest"`). `"lead"` roles always speak at natural prosody (`pitch="0%"`, `rate="0%"`) using the first voice in `voices`. `"guest"` roles are cast in `<cast>` order from `voices` (preferring least-used voices), identically in every session so cached audio is reused, with a consistent subtle pitch/rate preset so multiple characters remain audibly distinct. |
+| `role` | Optional | `"lead"` or `"guest"` (default `"guest"`). Lead roles use the first voice at its default pitch and rate. Each outing draws one of three guest casts. Guests are assigned in `<cast>` order from their listed voices, preferring less-used voices and giving each guest a consistent pitch and rate. Returning to a cast reuses its cached recordings. |
 | `voices` | Yes | Comma-separated list of one or more supported Swedish neural voice short names (`mattias`, `sofie`, `hillevi`) or full Azure voice names (`sv-SE-MattiasNeural`, `sv-SE-SofieNeural`, `sv-SE-HilleviNeural`). |
 
 ---

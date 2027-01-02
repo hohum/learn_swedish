@@ -771,14 +771,26 @@ struct Style {
 pub(super) struct Cast {
     specs: Vec<ActorSpec>,
     guests: HashMap<String, Style>,
+    variation: usize,
 }
 
 impl Cast {
-    pub(super) fn set_specs(&mut self, specs: Vec<ActorSpec>) {
+    pub(super) const VARIATIONS: usize = 3;
+
+    pub(super) fn set_specs(&mut self, specs: Vec<ActorSpec>, variation: usize) {
         self.specs = specs;
+        self.variation = variation;
+        self.assign_guests();
+    }
+
+    pub(super) fn recast(&mut self, offset: usize) {
+        self.variation = (self.variation + offset) % Self::VARIATIONS;
+        self.assign_guests();
+    }
+
+    fn assign_guests(&mut self) {
         self.guests.clear();
-        // Cast in story order, not order of appearance: a guest must sound the same in every
-        // session, because the voice, pitch and rate are part of the TTS cache key.
+        // Assign in story order so revisiting a variation also reuses its cached recordings.
         let labels: Vec<_> = self.specs.iter().map(|spec| spec.label.clone()).collect();
         for label in labels {
             self.style(&label);
@@ -819,7 +831,7 @@ impl Cast {
             || vec![Voice::Sofie, Voice::Mattias, Voice::Hillevi],
             |spec| spec.voices.clone(),
         );
-        // Pick the first of the least-used guest voices, deprioritizing any voice
+        // Pick among the least-used guest voices, deprioritizing any voice
         // that already carries multiple lead roles.
         let rank = |voice: Voice| {
             let guest_count = self
@@ -837,9 +849,15 @@ impl Cast {
                 lead_count > 1 || (self.specs.is_empty() && voice == Voice::Mattias),
             )
         };
-        let voice = voices.iter().copied().min_by_key(|v| rank(*v)).unwrap();
+        let best_rank = voices.iter().copied().map(rank).min().unwrap();
+        let eligible: Vec<_> = voices
+            .into_iter()
+            .filter(|voice| rank(*voice) == best_rank)
+            .collect();
+        let voice = eligible[self.variation % eligible.len()];
         let presets = [(-5, -7), (4, 4), (-3, 3), (6, -5), (2, -10), (-6, 5)];
-        let presets = presets.map(|(pitch, rate)| Style { voice, pitch, rate });
+        let mut presets = presets.map(|(pitch, rate)| Style { voice, pitch, rate });
+        presets.rotate_left(self.variation);
         let style = presets
             .into_iter()
             .find(|style| !self.guests.values().any(|other| other == style))
@@ -888,7 +906,7 @@ mod tests {
                 voices: vec![Voice::Hillevi, Voice::Sofie, Voice::Mattias],
             },
         ];
-        cast.set_specs(specs.clone());
+        cast.set_specs(specs.clone(), 0);
         let protagonist = cast.style("Protagonist");
         let companion = cast.style("Companion");
         assert_eq!(protagonist, cast.style("Narrator"));
@@ -915,9 +933,20 @@ mod tests {
 
         // A later session must reuse cached guest audio whichever guest speaks first.
         let mut later = Cast::default();
-        later.set_specs(specs);
+        later.set_specs(specs, 0);
         assert_eq!(second_guest, later.style("Guest Two"));
         assert_eq!(first_guest, later.style("Guest One"));
+
+        later.recast(1);
+        assert_eq!(protagonist, later.style("Protagonist"));
+        assert_eq!(companion, later.style("Companion"));
+        let recast_sofie = later.style("Guest One");
+        assert_eq!(recast_sofie.voice, Voice::Sofie);
+        assert_ne!(sofie.pitch, recast_sofie.pitch);
+        assert_ne!(sofie.rate, recast_sofie.rate);
+        later.recast(2);
+        assert_eq!(first_guest, later.style("Guest One"));
+        assert_eq!(second_guest, later.style("Guest Two"));
     }
 
     #[test]

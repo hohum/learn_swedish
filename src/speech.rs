@@ -1002,7 +1002,13 @@ impl Speech {
     }
 
     pub fn set_cast(&self, actors: &[learn_swedish::adventure::ActorSpec]) {
-        self.cast.borrow_mut().set_specs(actors.to_vec());
+        let variation = glib::random_int_range(0, azure::Cast::VARIATIONS as i32) as usize;
+        self.cast.borrow_mut().set_specs(actors.to_vec(), variation);
+    }
+
+    pub fn recast_guests(&self) {
+        let offset = glib::random_int_range(1, azure::Cast::VARIATIONS as i32) as usize;
+        self.cast.borrow_mut().recast(offset);
     }
 
     pub fn set_show_english(&self, show: bool) {

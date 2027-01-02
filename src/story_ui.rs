@@ -1051,6 +1051,7 @@ fn build_ui(
                 if let Some(book) = borrow.as_mut() {
                     if book.finished {
                         book.new_outing(random_index);
+                        reader.speech.recast_guests();
                         Action::AdvancePage
                     } else {
                         let was_wrong = book
@@ -1094,6 +1095,7 @@ fn build_ui(
                 }
             };
             if restarted {
+                reader.speech.recast_guests();
                 reader.show();
             }
         }

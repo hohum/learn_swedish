@@ -153,9 +153,10 @@ the choice list as you follow along, with a large spinner in the center of the w
 audio is being fetched from Azure.
 With live speech, **Mattias** reads your lines and the narration, and **Sofie**
 reads your wife's lines at her default pitch and speed. Guests draw from
-**Hillevi**, **Sofie**, and **Mattias** as their roles allow. Each guest keeps
-the same voice, pitch and speed in every session, so lines already fetched from
-Azure always play from the local cache.
+**Hillevi**, **Sofie**, and **Mattias** as their roles allow. Sofie can play
+guests at different pitches and speeds from your wife. Each guest keeps their
+delivery through the outing. Opening a story, restarting it, or starting a new
+outing draws from three casts, so returning to a cast can reuse its saved audio.
 
 Location illustrations are image files kept with the story, in a folder with the
 same name as its XML file: `stories/my-story.xml` uses `stories/my-story/<scene>.png`
