@@ -297,31 +297,37 @@ included keyboard voices.
      immediately without consuming F0 requests, while new requests are capped at
      20 per minute ([Azure Speech F0 quotas](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits)).
 
-## Download and run on Windows 11
+## Download and install on Windows 11
 
-Download `learn-swedish-0.13.1-windows-x64.zip` from
-[the v0.13.1 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.1).
-Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
-inside the extracted folder. Keep the extracted files together. No WSL,
-administrator access, Rust or separate GTK install is needed. Add the Swedish
-keyboard in Windows language settings and use **Windows+Space** to select it.
-The portable ZIP is not code-signed. It contains the app and the offline voices
+Download `learn-swedish-0.13.2-windows-x64-setup.exe` from
+[the v0.13.2 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.2)
+and run it. It installs for your account only, into
+`%LOCALAPPDATA%\Programs\Learn Swedish`, and adds **Learn Swedish** to the
+Start menu. No WSL, administrator access, Rust or separate GTK install is
+needed. Running a newer installer upgrades in place; remove the app from
+**Settings › Apps › Installed apps**. Your stories, saved Azure key and speech
+cache in `%LOCALAPPDATA%\learn-swedish` are kept on upgrade and uninstall.
+Add the Swedish keyboard in Windows language settings and use **Windows+Space**
+to select it. The installer is not code-signed, so SmartScreen may ask you to
+choose **More info › Run anyway**. It contains the app and the offline voices
 for **Keyboard practice** (see the Azure terms note under Ubuntu below). Stories
 are separate downloads; see **Story packs** above. Story speech needs more; see
 **Live adventure speech** above.
 
-### Build the Windows ZIP
+### Build the Windows installer
 
-Run these commands in **MSYS2 UCRT64** on Windows:
+Install [Inno Setup](https://jrsoftware.org/isdl.php) 6 or 7 (the per-user
+install is fine; set `ISCC` to `ISCC.exe`'s path if it is elsewhere), then run
+these commands in **MSYS2 UCRT64** on Windows:
 
 ```sh
 mkdir -p dist
 [ -f dist/learn-swedish-speech-0.2.0.tar.gz ] || curl -L -o dist/learn-swedish-speech-0.2.0.tar.gz https://github.com/hohum/learn_swedish/releases/download/v0.2.0/learn-swedish-speech-0.2.0.tar.gz
-pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugins-base,gst-plugins-good} zip
+pacman -S --needed mingw-w64-ucrt-x86_64-{rust,gcc,pkgconf,libadwaita,gst-plugins-base,gst-plugins-good}
 bash scripts/build_windows.sh
 ```
 
-The ZIP is created in `dist`. It holds no stories; build those with
+The installer is created in `dist`. It holds no stories; build those with
 `python scripts/build_story_pack.py`. `THIRD-PARTY.txt` lists its bundled packages.
 
 ## Download and install on Ubuntu 26.04
@@ -660,9 +666,10 @@ without modifying the downloaded model. No engine or model is bundled in this pr
 - [scripts/prepare_speech.py](scripts/prepare_speech.py): full-phrase neural audio and measured word timings; embedded into the Rust preparation command.
 - [scripts/prepare_azure_speech.py](scripts/prepare_azure_speech.py): hidden local credential prompt, Azure Sofie recordings and measured word boundaries; embedded into the Rust Azure preparation command.
 - [scripts/build_release.py](scripts/build_release.py): Ubuntu 26.04 `.deb` and checksums from an explicit file allowlist, without credentials.
+- [scripts/build_windows.sh](scripts/build_windows.sh) & [packaging/learn-swedish.iss](packaging/learn-swedish.iss): Windows bundle and its per-user Inno Setup installer.
 
 On Ubuntu 26.04 x86_64, build the `.deb` with `python3 -B scripts/build_release.py`
-(after the Windows ZIP, so that `SHA256SUMS` covers both).
+(after the Windows installer, so that `SHA256SUMS` covers both).
 Artifacts are written to the ignored `dist` directory. The keyboard voices come
 from the published v0.2.0 archive in `dist`; recordings in the user's data directory
 are never read by the release packager.

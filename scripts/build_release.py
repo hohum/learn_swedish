@@ -90,8 +90,8 @@ def main() -> None:
         )
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(package), str(deb)], check=True)
     print(f"Built {deb}")
-    # The Windows ZIP is built separately; include it when it is already there.
-    downloads = [deb, output / f"learn-swedish-{version}-windows-x64.zip"]
+    # The Windows installer is built separately; include it when it is already there.
+    downloads = [deb, output / f"learn-swedish-{version}-windows-x64-setup.exe"]
     (output / "SHA256SUMS").write_text(
         "".join(f"{sha256(path)}  {path.name}\n" for path in downloads if path.is_file()), encoding="ascii"
     )

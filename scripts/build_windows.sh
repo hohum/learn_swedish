@@ -10,6 +10,21 @@ name="learn-swedish-$version-windows-x64"
 speech="$root/dist/learn-swedish-speech-0.2.0.tar.gz"
 speech_sha256=d431ecfa0ee9a9faa6b7c8cb7ae520ed1354f16c799eb6f3ce1304b10bfdbb8b
 [[ -f $speech ]] || { echo "Download $speech first (see README)" >&2; exit 1; }
+# Inno Setup compiler; set ISCC to override.
+iscc=${ISCC:-}
+if [[ -z $iscc ]]; then
+    for candidate in "$(command -v ISCC.exe || true)" \
+        "${LOCALAPPDATA:-}/Programs/Inno Setup 7/ISCC.exe" \
+        "${PROGRAMFILES:-}/Inno Setup 7/ISCC.exe" \
+        "${LOCALAPPDATA:-}/Programs/Inno Setup 6/ISCC.exe" \
+        "${PROGRAMFILES:-} (x86)/Inno Setup 6/ISCC.exe"; do
+        if [[ -n $candidate && -f $(cygpath -u "$candidate") ]]; then
+            iscc=$(cygpath -u "$candidate")
+            break
+        fi
+    done
+fi
+[[ -n $iscc ]] || { echo "Install Inno Setup (see README) or set ISCC" >&2; exit 1; }
 cargo build --locked --release --target-dir target/windows-ucrt64
 
 work=$(mktemp -d)
@@ -108,6 +123,7 @@ mv "$work/speech/speech/azure-release-v0.2.0" "$bundle/speech/azure-sv-SE-SofieN
 mkdir -p "$bundle/docs"
 cp docs/story-xml-spec.md "$bundle/docs/"
 
-(cd "$work" && zip -q -r "$name.zip" "$name")
-mv -f "$work/$name.zip" "$root/dist/$name.zip"
-printf 'Built dist/%s.zip\n' "$name"
+MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DAppVersion=$version" "/DBundleDir=$(cygpath -w "$bundle")" \
+    "/DOutputDir=$(cygpath -w "$root/dist")" "/DOutputBaseFilename=$name-setup" \
+    "$(cygpath -w "$root/packaging/learn-swedish.iss")"
+printf 'Built dist/%s-setup.exe\n' "$name"
