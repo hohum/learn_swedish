@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "learn-swedish"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "gstreamer",
  "libadwaita",

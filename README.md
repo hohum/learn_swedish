@@ -299,8 +299,8 @@ included keyboard voices.
 
 ## Download and run on Windows 11
 
-Download `learn-swedish-0.13.0-windows-x64.zip` from
-[the v0.13.0 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.0).
+Download `learn-swedish-0.13.1-windows-x64.zip` from
+[the v0.13.1 release](https://github.com/hohum/learn_swedish/releases/tag/v0.13.1).
 Right-click it, choose **Extract All**, then open `bin\learn-swedish.exe`
 inside the extracted folder. Keep the extracted files together. No WSL,
 administrator access, Rust or separate GTK install is needed. Add the Swedish
